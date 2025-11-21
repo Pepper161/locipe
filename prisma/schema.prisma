@@ -1,8 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// schema.prisma
 
 generator client {
   provider = "prisma-client-js"
@@ -10,63 +6,78 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url      = env("locipe_POSTGRES_URL_NON_POOLING")
 }
 
-// 食材テーブル
-model Ingredient {
-  id        String   @id @default(cuid())
-  names     String[] // 複数の呼び名を保存（例: ["okra", "lady's finger", "オクラ"]）
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  recipes RecipeIngredient[]
-
-  @@index([names])
-}
-
-// 料理テーブル
+/// 料理レシピ
 model Recipe {
-  id          String   @id @default(cuid())
-  name        String
-  nameJa      String   // 日本語名
-  description String?
-  imageUrl    String?
-  servings    Int      @default(1) // 基本人数
-  cookTime    Int? // 調理時間（分）
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id          Int                 @id @default(autoincrement())
+  name        String              // レシピ名（例: "Okra Sambal"）
+  description String?             // ひとこと説明
+  imageUrl    String?             // 完成写真の URL（Supabase Storage 等）
 
-  ingredients RecipeIngredient[]
-  steps       RecipeStep[]
+  // 基準となる人数（1人前であれば 1）
+  baseServings Int                @default(1)
+
+  // 辛さレベル（0〜3 ぐらいを想定。フロントで 🌶 の数に変換）
+  spiceLevel  Int                 @default(0)
+
+  // どの国・地域のレシピか（例: "MY", "JP", "TH" など）
+  region      String?             // ローカルフード判定や位置情報との紐づけ用
+
+  // 作り方の手順。Markdown でもプレーンテキストでも可
+  instructions String
+
+  // 多対多: レシピに紐づく「レシピ中の材料」
+  recipeIngredients RecipeIngredient[]
+
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 }
 
-// レシピと食材の中間テーブル（材料リスト）
+/// 材料（食材）
+/// 画像認識の結果とマッチさせる対象
+model Ingredient {
+  id      Int                 @id @default(autoincrement())
+
+  // 代表名（例: "okra"）
+  name    String
+
+  // 別名やローカル名を配列で保持（例: ["lady's finger", "レディフィンガー"]）
+  aliases String[]            @default([])
+
+  // 材料の代表画像（一覧や詳細で表示する用）
+  imageUrl String?            // 例: Supabase Storage に保存した URL
+
+  // レシピとの多対多
+  recipeIngredients RecipeIngredient[]
+
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  // 正規化後の name で一意にしたい場合などに利用
+  @@unique([name])
+}
+
+/// レシピと材料の中間テーブル
+/// 「どのレシピに、どの材料が、どれくらい入るか」を表現
 model RecipeIngredient {
-  id           String @id @default(cuid())
-  recipeId     String
-  ingredientId String
-  amount       String // 例: "2個", "100g", "大さじ1"
-  notes        String? // 補足情報
+  recipeId     Int
+  ingredientId Int
 
-  recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  // 基準人数（Recipe.baseServings）に対する量
+  // 例: 100.0, 1.5 など。単位は unit で表現
+  amount       Float?
 
-  @@unique([recipeId, ingredientId])
-  @@index([recipeId])
-  @@index([ingredientId])
-}
+  // 単位（例: "g", "ml", "piece", "tsp" など）
+  unit         String?
 
-// 調理手順テーブル
-model RecipeStep {
-  id          String @id @default(cuid())
-  recipeId    String
-  stepNumber  Int
-  description String
-  imageUrl    String?
+  // 補足（例: "thinly sliced", "optional" など）
+  note         String?
 
-  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipe       Recipe      @relation(fields: [recipeId], references: [id])
+  ingredient   Ingredient  @relation(fields: [ingredientId], references: [id])
 
-  @@unique([recipeId, stepNumber])
-  @@index([recipeId])
+  // レシピID＋材料IDの複合主キー
+  @@id([recipeId, ingredientId])
 }
