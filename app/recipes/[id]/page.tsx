@@ -92,26 +92,25 @@ export default function RecipeDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white">
+    <div className="min-h-screen bg-white">
       <Toaster position="top-center" />
 
-      <header className="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <Link href="/" className="flex items-center gap-3">
+      <header className="border-b bg-white sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-6 py-4">
+          <Link href="/" className="flex items-center gap-2">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
-              width={40}
-              height={40}
-              className="rounded-lg"
+              width={36}
+              height={36}
             />
-            <h1 className="text-2xl font-bold text-orange-600">Locipe</h1>
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>Locipe</h1>
           </Link>
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-12">
-        <div className="max-w-4xl mx-auto space-y-8">
+      <main className="max-w-4xl mx-auto px-6 py-10">
+        <div className="space-y-8">
           <Button variant="ghost" size="sm" asChild>
             <Link href="/recipes">
               <ArrowLeft className="h-4 w-4 mr-2" />

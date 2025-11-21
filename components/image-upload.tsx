@@ -51,61 +51,65 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-4">
+    <div className="w-full space-y-5">
       {!preview ? (
-        <Card
+        <div
           {...getRootProps()}
-          className={`border-2 border-dashed p-12 text-center cursor-pointer transition-colors ${
-            isDragActive ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-primary/50'
+          className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
+            isDragActive
+              ? 'border-gray-400 bg-gray-50'
+              : 'border-gray-300 hover:border-gray-400'
           } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
           <input {...getInputProps()} />
-          <Upload className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-          <p className="text-lg font-medium mb-2">
+          <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+          <p className="text-lg font-medium text-gray-900 mb-1">
             {isDragActive ? '画像をドロップしてください' : '食材の写真をアップロード'}
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-gray-500">
             クリックして選択、またはドラッグ＆ドロップ
           </p>
-        </Card>
+        </div>
       ) : (
-        <div className="space-y-4">
-          <Card className="relative overflow-hidden">
+        <div className="space-y-5">
+          <div className="relative border rounded-lg overflow-hidden">
             <img
               src={preview}
               alt="アップロード画像"
-              className="w-full h-auto max-h-96 object-contain"
+              className="w-full h-auto max-h-[400px] object-contain bg-gray-50"
             />
             {!isLoading && (
-              <Button
-                variant="destructive"
-                size="icon"
-                className="absolute top-2 right-2"
+              <button
+                className="absolute top-3 right-3 bg-white rounded-full p-2 shadow hover:bg-gray-100 transition-colors"
                 onClick={handleReset}
               >
-                <X className="h-4 w-4" />
-              </Button>
+                <X className="h-4 w-4 text-gray-700" />
+              </button>
             )}
-          </Card>
+          </div>
 
           <div className="space-y-2">
-            <label htmlFor="hints" className="text-sm font-medium">
-              ヒント（任意）
+            <label htmlFor="hints" className="text-sm font-medium text-gray-900">
+              補足情報（任意）
             </label>
             <Input
               id="hints"
-              placeholder="色、形、食感などのヒントを入力（例：緑色で細長い野菜）"
+              placeholder="例：細長くて緑色、ネバネバしている"
               value={hints}
               onChange={(e) => setHints(e.target.value)}
               disabled={isLoading}
+              className="h-11 rounded-lg"
             />
           </div>
 
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !selectedFile}
-            className="w-full"
-            size="lg"
+            className="w-full h-12 text-base font-semibold rounded-lg transition-all"
+            style={{
+              backgroundColor: isLoading || !selectedFile ? undefined : '#E87722',
+              color: 'white'
+            }}
           >
             {isLoading ? (
               <>
@@ -113,7 +117,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
                 食材を識別中...
               </>
             ) : (
-              '食材を識別'
+              '食材を識別する'
             )}
           </Button>
         </div>
