@@ -1,0 +1,72 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 食材テーブル
+model Ingredient {
+  id        String   @id @default(cuid())
+  names     String[] // 複数の呼び名を保存（例: ["okra", "lady's finger", "オクラ"]）
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  recipes RecipeIngredient[]
+
+  @@index([names])
+}
+
+// 料理テーブル
+model Recipe {
+  id          String   @id @default(cuid())
+  name        String
+  nameJa      String   // 日本語名
+  description String?
+  imageUrl    String?
+  servings    Int      @default(1) // 基本人数
+  cookTime    Int? // 調理時間（分）
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ingredients RecipeIngredient[]
+  steps       RecipeStep[]
+}
+
+// レシピと食材の中間テーブル（材料リスト）
+model RecipeIngredient {
+  id           String @id @default(cuid())
+  recipeId     String
+  ingredientId String
+  amount       String // 例: "2個", "100g", "大さじ1"
+  notes        String? // 補足情報
+
+  recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([recipeId, ingredientId])
+  @@index([recipeId])
+  @@index([ingredientId])
+}
+
+// 調理手順テーブル
+model RecipeStep {
+  id          String @id @default(cuid())
+  recipeId    String
+  stepNumber  Int
+  description String
+  imageUrl    String?
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@unique([recipeId, stepNumber])
+  @@index([recipeId])
+}

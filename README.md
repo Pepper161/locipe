@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Locipe (Local + Recipe)
 
-## Getting Started
+海外移住者向けに、見慣れない食材の写真を撮るとローカル料理のレシピを提案してくれるアプリ
 
-First, run the development server:
+## 🎯 コンセプト
+
+使い方がわからない食材でも、写真を撮るとレシピが提案されてローカルフードが作れるようになる
+
+## 🚀 技術スタック
+
+- **フロントエンド & バックエンド**: Next.js 15 (App Router)
+- **データベース**: PostgreSQL (Supabase / Neon)
+- **ORM**: Prisma
+- **AI**: Google Gemini API
+- **スタイリング**: Tailwind CSS
+- **言語**: TypeScript
+
+## 📋 セットアップ
+
+### 1. 依存関係のインストール
+
+```bash
+npm install
+```
+
+### 2. 環境変数の設定
+
+`.env.example` を `.env` にコピーして、必要な値を設定してください：
+
+```bash
+cp .env.example .env
+```
+
+設定が必要な環境変数：
+- `DATABASE_URL`: PostgreSQLの接続URL
+- `GOOGLE_GEMINI_API_KEY`: Gemini APIキー（[こちら](https://makersuite.google.com/app/apikey)から取得）
+
+### 3. データベースのセットアップ
+
+```bash
+# Prismaマイグレーションを実行
+npx prisma migrate dev --name init
+
+# Prisma Clientを生成
+npx prisma generate
+```
+
+### 4. 開発サーバーの起動
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ブラウザで [http://localhost:3000](http://localhost:3000) を開いてください。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 📁 プロジェクト構成
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+locipe/
+├── app/                    # Next.js App Router
+│   ├── api/               # API Routes
+│   │   ├── gemini/       # Gemini API連携
+│   │   ├── ingredients/  # 食材関連API
+│   │   └── recipes/      # レシピ関連API
+│   └── ...
+├── components/            # Reactコンポーネント
+│   └── ui/               # UIコンポーネント
+├── lib/                  # ユーティリティ・ヘルパー
+│   ├── prisma.ts        # Prismaクライアント
+│   └── types.ts         # TypeScript型定義
+├── prisma/              # Prismaスキーマ
+│   └── schema.prisma
+├── public/              # 静的ファイル
+│   └── images/
+└── docs/                # ドキュメント
+    └── app-design.md    # アプリ設計書
+```
 
-## Learn More
+## 🎨 主な機能（MVP）
 
-To learn more about Next.js, take a look at the following resources:
+1. **食材の特定**
+   - 写真アップロード
+   - Gemini AIによる食材識別
+   - ユーザーヒント入力（色、形など）
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. **レシピ提案**
+   - 食材から4つのローカル料理を提案
+   - 写真付きで表示
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3. **レシピ詳細**
+   - 材料リスト
+   - 調理手順
+   - 人数調整機能（1人前 → 2人前 → 3人前）
 
-## Deploy on Vercel
+## 📝 開発用コマンド
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# 開発サーバー起動
+npm run dev
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# ビルド
+npm run build
+
+# 本番環境で起動
+npm start
+
+# Prisma Studio（DBビューア）起動
+npx prisma studio
+
+# Prismaマイグレーション
+npx prisma migrate dev
+```
+
+## 🔮 将来の展開
+
+- レシピのお気に入り機能
+- ローカル料理一覧
+- 代替食材の提案
+- アレルギー・ハラル対応
+- 料理の種類フィルター（スープ、炒め物、揚げ物）
+- 辛さレベル表示
+- ユーザー投稿レシピ
+
+## 📄 ライセンス
+
+MIT
