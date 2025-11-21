@@ -44,66 +44,76 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white">
+    <div className="min-h-screen bg-white">
       <Toaster position="top-center" />
 
-      <header className="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center gap-3">
+      <header className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-6 py-4">
+          <div className="flex items-center gap-2">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
-              width={40}
-              height={40}
-              className="rounded-lg"
+              width={36}
+              height={36}
             />
-            <h1 className="text-2xl font-bold text-orange-600">Locipe</h1>
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
+              Locipe
+            </h1>
           </div>
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-12">
-        <div className="max-w-4xl mx-auto space-y-8">
-          <div className="text-center space-y-4">
-            <h2 className="text-4xl font-bold tracking-tight">
-              見慣れない食材から
-              <br />
-              <span className="text-orange-600">ローカルレシピ</span>を発見
+      <main className="max-w-6xl mx-auto px-6 py-12">
+        <div className="space-y-10">
+          <div className="text-center space-y-3">
+            <h2 className="text-3xl md:text-4xl font-bold text-gray-900">
+              食材の写真から、ローカルレシピを発見
             </h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              食材の写真を撮るだけで、その土地の伝統的な料理レシピを提案します
+            <p className="text-base text-gray-600 max-w-2xl mx-auto">
+              見慣れない食材でも大丈夫。写真を撮るだけで、その土地の伝統的な料理レシピを提案します
             </p>
           </div>
 
-          <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+          <div className="bg-white border rounded-lg p-10 md:p-14">
+            <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+          </div>
 
-          <div className="grid md:grid-cols-3 gap-6 pt-8">
-            <div className="text-center space-y-2">
-              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
-                📸
+          <div className="border-t pt-10">
+            <h3 className="text-xl font-bold text-gray-900 mb-6">使い方</h3>
+            <div className="space-y-6">
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
+                  <span className="text-white font-bold">1</span>
+                </div>
+                <div>
+                  <h4 className="font-bold text-lg text-gray-900 mb-1">写真をアップロード</h4>
+                  <p className="text-gray-600">見慣れない食材の写真を撮影またはアップロード</p>
+                </div>
               </div>
-              <h3 className="font-semibold">1. 写真を撮る</h3>
-              <p className="text-sm text-muted-foreground">
-                見慣れない食材の写真をアップロード
-              </p>
-            </div>
-            <div className="text-center space-y-2">
-              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
-                🤖
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
+                  <span className="text-white font-bold">2</span>
+                </div>
+                <div>
+                  <h4 className="font-bold text-lg text-gray-900 mb-1">AIが食材を識別</h4>
+                  <p className="text-gray-600">食材を自動的に特定。必要に応じて補足情報を追加できます</p>
+                  <div className="mt-2 text-sm text-gray-500">
+                    <span className="font-medium">補足情報の例：</span>
+                    「赤くて丸い果物」「細長くて緑色の野菜」「茶色くて硬い殻」
+                  </div>
+                </div>
               </div>
-              <h3 className="font-semibold">2. AI識別</h3>
-              <p className="text-sm text-muted-foreground">
-                AIが食材を自動的に特定
-              </p>
-            </div>
-            <div className="text-center space-y-2">
-              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
-                🍳
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
+                  <span className="text-white font-bold">3</span>
+                </div>
+                <div>
+                  <h4 className="font-bold text-lg text-gray-900 mb-1">レシピを提案</h4>
+                  <p className="text-gray-600">その食材を使ったローカル料理のレシピを表示</p>
+                </div>
               </div>
-              <h3 className="font-semibold">3. レシピ提案</h3>
-              <p className="text-sm text-muted-foreground">
-                その食材を使ったローカル料理を提案
-              </p>
             </div>
           </div>
         </div>
