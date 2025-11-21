@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import type { RecipeWithIngredients } from '@/lib/types'
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
-    const ingredientName = searchParams.get('ingredient')
+    const ingredientName = searchParams.get('ingredient')?.trim()
 
     if (!ingredientName) {
       return NextResponse.json(
@@ -13,32 +14,28 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // 食材名（複数の呼び名）で検索
+    const lowerCased = ingredientName.toLowerCase()
+
     const ingredients = await prisma.ingredient.findMany({
       where: {
-        names: {
-          hasSome: [ingredientName.toLowerCase()],
-        },
+        OR: [
+          { name: { equals: ingredientName, mode: 'insensitive' } },
+          { aliases: { hasSome: [ingredientName, lowerCased] } },
+        ],
       },
       include: {
-        recipes: {
+        recipeIngredients: {
           include: {
             recipe: {
               include: {
-                ingredients: {
+                recipeIngredients: {
                   include: {
                     ingredient: true,
-                  },
-                },
-                steps: {
-                  orderBy: {
-                    stepNumber: 'asc',
                   },
                 },
               },
             },
           },
-          take: 4, // 最大4つのレシピを返す
         },
       },
     })
@@ -50,10 +47,17 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // レシピを抽出
-    const recipes = ingredients
-      .flatMap((ing) => ing.recipes.map((r) => r.recipe))
-      .slice(0, 4)
+    const recipeMap = new Map<number, RecipeWithIngredients>()
+
+    ingredients.forEach((ing) => {
+      ing.recipeIngredients.forEach(({ recipe }) => {
+        if (!recipeMap.has(recipe.id)) {
+          recipeMap.set(recipe.id, recipe as RecipeWithIngredients)
+        }
+      })
+    })
+
+    const recipes = Array.from(recipeMap.values()).slice(0, 4)
 
     return NextResponse.json({ recipes })
   } catch (error) {

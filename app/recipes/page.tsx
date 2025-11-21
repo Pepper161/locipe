@@ -7,21 +7,21 @@ import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Clock } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
-interface Recipe {
-  id: string
+interface RecipeSummary {
+  id: number
   name: string
-  nameJa: string
   description: string | null
   imageUrl: string | null
-  servings: number
-  cookTime: number | null
-  ingredients: {
-    amount: string
+  baseServings: number
+  spiceLevel: number
+  region: string | null
+  recipeIngredients: {
     ingredient: {
-      names: string[]
+      name: string
+      aliases: string[]
     }
   }[]
 }
@@ -31,7 +31,7 @@ function RecipesContent() {
   const router = useRouter()
   const ingredient = searchParams.get('ingredient')
 
-  const [recipes, setRecipes] = useState<Recipe[]>([])
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -113,7 +113,7 @@ function RecipesContent() {
                   <div className="relative w-full h-48 bg-gray-100">
                     <Image
                       src={recipe.imageUrl}
-                      alt={recipe.nameJa}
+                      alt={recipe.name}
                       fill
                       className="object-cover rounded-t-lg"
                     />
@@ -121,13 +121,10 @@ function RecipesContent() {
                 )}
                 <CardHeader>
                   <CardTitle className="flex items-start justify-between gap-2">
-                    <span>{recipe.nameJa}</span>
-                    {recipe.cookTime && (
-                      <Badge variant="secondary" className="shrink-0">
-                        <Clock className="h-3 w-3 mr-1" />
-                        {recipe.cookTime}分
-                      </Badge>
-                    )}
+                    <span>{recipe.name}</span>
+                    <Badge variant="secondary" className="shrink-0">
+                      辛さ 🌶 {recipe.spiceLevel}
+                    </Badge>
                   </CardTitle>
                   {recipe.description && (
                     <p className="text-sm text-muted-foreground line-clamp-2">
@@ -137,9 +134,15 @@ function RecipesContent() {
                 </CardHeader>
                 <CardContent>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <span>{recipe.servings}人前</span>
+                    <span>{recipe.baseServings}人前</span>
                     <span>•</span>
-                    <span>{recipe.ingredients.length}種類の材料</span>
+                    <span>{recipe.recipeIngredients.length}種類の材料</span>
+                    {recipe.region && (
+                      <>
+                        <span>•</span>
+                        <span>{recipe.region}の料理</span>
+                      </>
+                    )}
                   </div>
                 </CardContent>
               </Card>

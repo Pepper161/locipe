@@ -1,24 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
+type RouteParams = { id: string }
+
+async function resolveParams(
+  params: RouteParams | Promise<RouteParams>
+): Promise<RouteParams> {
+  if (
+    params &&
+    typeof params === 'object' &&
+    'then' in params &&
+    typeof (params as Promise<RouteParams>).then === 'function'
+  ) {
+    return await (params as Promise<RouteParams>)
+  }
+  return params as RouteParams
+}
+
 export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  _request: NextRequest,
+  { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
   try {
-    const { id } = await params
+    const resolved = await resolveParams(params)
+    const recipeId = Number(resolved.id)
+    if (Number.isNaN(recipeId)) {
+      return NextResponse.json(
+        { error: 'レシピIDが不正です' },
+        { status: 400 }
+      )
+    }
 
     const recipe = await prisma.recipe.findUnique({
-      where: { id },
+      where: { id: recipeId },
       include: {
-        ingredients: {
+        recipeIngredients: {
           include: {
             ingredient: true,
           },
-        },
-        steps: {
           orderBy: {
-            stepNumber: 'asc',
+            ingredient: {
+              name: 'asc',
+            },
           },
         },
       },

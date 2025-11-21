@@ -7,30 +7,11 @@ import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Clock, Users } from 'lucide-react'
+import { ArrowLeft, Loader2, Users } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
+import type { RecipeWithIngredients } from '@/lib/types'
 
-interface RecipeDetail {
-  id: string
-  name: string
-  nameJa: string
-  description: string | null
-  imageUrl: string | null
-  servings: number
-  cookTime: number | null
-  ingredients: {
-    amount: string
-    notes: string | null
-    ingredient: {
-      names: string[]
-    }
-  }[]
-  steps: {
-    stepNumber: number
-    description: string
-    imageUrl: string | null
-  }[]
-}
+type RecipeDetail = RecipeWithIngredients
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -76,20 +57,22 @@ export default function RecipeDetailPage() {
     return null
   }
 
-  const adjustedServings = recipe.servings * servingMultiplier
+  const adjustedServings = recipe.baseServings * servingMultiplier
 
-  // 分量を調整する簡単な関数（数値部分を倍にする）
-  const adjustAmount = (amount: string): string => {
-    if (servingMultiplier === 1) return amount
-
-    const match = amount.match(/^([\d.]+)(.*)/)
-    if (match) {
-      const number = parseFloat(match[1])
-      const unit = match[2]
-      return `${number * servingMultiplier}${unit}`
+  const adjustAmount = (amount?: number | null, unit?: string | null) => {
+    if (amount == null) {
+      return unit ? unit : '適量'
     }
-    return amount
+
+    const scaled = amount * servingMultiplier
+    const value = Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(2))
+    return `${value}${unit ?? ''}`
   }
+
+  const instructionSteps = recipe.instructions
+    .split('\n')
+    .map((step) => step.trim())
+    .filter(Boolean)
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white">
@@ -123,7 +106,7 @@ export default function RecipeDetailPage() {
             <div className="relative w-full h-80 rounded-lg overflow-hidden bg-gray-100">
               <Image
                 src={recipe.imageUrl}
-                alt={recipe.nameJa}
+                alt={recipe.name}
                 fill
                 className="object-cover"
               />
@@ -133,17 +116,16 @@ export default function RecipeDetailPage() {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-4xl font-bold mb-2">{recipe.nameJa}</h1>
-                <p className="text-lg text-muted-foreground">{recipe.name}</p>
-              </div>
-              <div className="flex gap-2">
-                {recipe.cookTime && (
-                  <Badge variant="secondary" className="text-base py-2 px-3">
-                    <Clock className="h-4 w-4 mr-1" />
-                    {recipe.cookTime}分
-                  </Badge>
+                <h1 className="text-4xl font-bold mb-2">{recipe.name}</h1>
+                {recipe.region && (
+                  <p className="text-lg text-muted-foreground">
+                    地域: {recipe.region}
+                  </p>
                 )}
               </div>
+              <Badge variant="secondary" className="text-base py-2 px-3">
+                辛さ 🌶 {recipe.spiceLevel}
+              </Badge>
             </div>
 
             {recipe.description && (
@@ -177,18 +159,18 @@ export default function RecipeDetailPage() {
             </CardHeader>
             <CardContent>
               <ul className="space-y-3">
-                {recipe.ingredients.map((item, index) => (
+                {recipe.recipeIngredients.map((item, index) => (
                   <li key={index} className="flex justify-between items-start border-b pb-2 last:border-0">
                     <span className="font-medium capitalize">
-                      {item.ingredient.names[0]}
-                      {item.notes && (
+                      {item.ingredient.name}
+                      {item.note && (
                         <span className="text-sm text-muted-foreground ml-2">
-                          ({item.notes})
+                          ({item.note})
                         </span>
                       )}
                     </span>
                     <span className="text-muted-foreground">
-                      {adjustAmount(item.amount)}
+                      {adjustAmount(item.amount, item.unit)}
                     </span>
                   </li>
                 ))}
@@ -202,23 +184,13 @@ export default function RecipeDetailPage() {
             </CardHeader>
             <CardContent>
               <ol className="space-y-6">
-                {recipe.steps.map((step) => (
-                  <li key={step.stepNumber} className="flex gap-4">
+                {instructionSteps.map((step, index) => (
+                  <li key={step} className="flex gap-4">
                     <div className="flex-shrink-0 w-8 h-8 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center font-bold">
-                      {step.stepNumber}
+                      {index + 1}
                     </div>
                     <div className="flex-1 space-y-2">
-                      <p className="text-base leading-relaxed">{step.description}</p>
-                      {step.imageUrl && (
-                        <div className="relative w-full h-48 rounded-lg overflow-hidden bg-gray-100">
-                          <Image
-                            src={step.imageUrl}
-                            alt={`手順${step.stepNumber}`}
-                            fill
-                            className="object-cover"
-                          />
-                        </div>
-                      )}
+                      <p className="text-base leading-relaxed">{step}</p>
                     </div>
                   </li>
                 ))}

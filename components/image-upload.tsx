@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
 import { Upload, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -71,11 +72,16 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
       ) : (
         <div className="space-y-4">
           <Card className="relative overflow-hidden">
-            <img
-              src={preview}
-              alt="アップロード画像"
-              className="w-full h-auto max-h-96 object-contain"
-            />
+            <div className="relative w-full h-96">
+              <Image
+                src={preview}
+                alt="アップロード画像"
+                fill
+                sizes="(max-width: 768px) 100vw, 640px"
+                className="object-contain"
+                unoptimized
+              />
+            </div>
             {!isLoading && (
               <Button
                 variant="destructive"
