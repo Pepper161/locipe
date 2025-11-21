@@ -1,65 +1,113 @@
-import Image from "next/image";
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Image from 'next/image'
+import { ImageUpload } from '@/components/image-upload'
+import toast, { Toaster } from 'react-hot-toast'
 
 export default function Home() {
+  const [isLoading, setIsLoading] = useState(false)
+  const router = useRouter()
+
+  const handleImageSelect = async (file: File, hints?: string) => {
+    setIsLoading(true)
+
+    try {
+      const formData = new FormData()
+      formData.append('image', file)
+      if (hints) {
+        formData.append('hints', hints)
+      }
+
+      const response = await fetch('/api/identify-ingredient', {
+        method: 'POST',
+        body: formData,
+      })
+
+      if (!response.ok) {
+        throw new Error('食材の識別に失敗しました')
+      }
+
+      const data = await response.json()
+
+      toast.success(`${data.ingredientNameJa}を識別しました！`)
+
+      // レシピ提案ページに遷移
+      router.push(`/recipes?ingredient=${encodeURIComponent(data.ingredientName)}`)
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('エラーが発生しました。もう一度お試しください。')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+    <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white">
+      <Toaster position="top-center" />
+
+      <header className="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center gap-3">
             <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+              src="/logo-icon-only.png"
+              alt="Locipe"
+              width={40}
+              height={40}
+              className="rounded-lg"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <h1 className="text-2xl font-bold text-orange-600">Locipe</h1>
+          </div>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-4 py-12">
+        <div className="max-w-4xl mx-auto space-y-8">
+          <div className="text-center space-y-4">
+            <h2 className="text-4xl font-bold tracking-tight">
+              見慣れない食材から
+              <br />
+              <span className="text-orange-600">ローカルレシピ</span>を発見
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              食材の写真を撮るだけで、その土地の伝統的な料理レシピを提案します
+            </p>
+          </div>
+
+          <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+
+          <div className="grid md:grid-cols-3 gap-6 pt-8">
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
+                📸
+              </div>
+              <h3 className="font-semibold">1. 写真を撮る</h3>
+              <p className="text-sm text-muted-foreground">
+                見慣れない食材の写真をアップロード
+              </p>
+            </div>
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
+                🤖
+              </div>
+              <h3 className="font-semibold">2. AI識別</h3>
+              <p className="text-sm text-muted-foreground">
+                AIが食材を自動的に特定
+              </p>
+            </div>
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-2xl">
+                🍳
+              </div>
+              <h3 className="font-semibold">3. レシピ提案</h3>
+              <p className="text-sm text-muted-foreground">
+                その食材を使ったローカル料理を提案
+              </p>
+            </div>
+          </div>
         </div>
       </main>
     </div>
-  );
+  )
 }
