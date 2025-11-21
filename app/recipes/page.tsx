@@ -4,9 +4,7 @@ import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
@@ -78,62 +76,56 @@ function RecipesContent() {
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
+        <Link href="/" className="text-gray-600 hover:text-gray-900 transition-colors">
+          <ArrowLeft className="h-6 w-6" />
+        </Link>
         <div>
-          <h2 className="text-3xl font-bold">
+          <h2 className="text-3xl font-bold text-gray-900">
             <span className="capitalize">{ingredient}</span>を使ったレシピ
           </h2>
-          <p className="text-muted-foreground">
+          <p className="text-gray-600 mt-1">
             {recipes.length}件のレシピが見つかりました
           </p>
         </div>
       </div>
 
       {recipes.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-lg text-muted-foreground">
-              この食材を使ったレシピはまだ登録されていません
-            </p>
-            <Button asChild className="mt-4">
-              <Link href="/">別の食材を探す</Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="border rounded-lg p-12 text-center bg-white">
+          <p className="text-lg text-gray-600 mb-6">
+            この食材を使ったレシピはまだ登録されていません
+          </p>
+          <Button asChild className="h-12 px-8 rounded-lg" style={{ backgroundColor: '#E87722', color: 'white' }}>
+            <Link href="/">別の食材を探す</Link>
+          </Button>
+        </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {recipes.map((recipe) => (
             <Link key={recipe.id} href={`/recipes/${recipe.id}`}>
-              <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer">
+              <div className="border rounded-lg overflow-hidden hover:shadow-md transition-shadow bg-white">
                 {recipe.imageUrl && (
                   <div className="relative w-full h-48 bg-gray-100">
                     <Image
                       src={recipe.imageUrl}
                       alt={recipe.name}
                       fill
-                      className="object-cover rounded-t-lg"
+                      className="object-cover"
                     />
                   </div>
                 )}
-                <CardHeader>
-                  <CardTitle className="flex items-start justify-between gap-2">
-                    <span>{recipe.name}</span>
-                    <Badge variant="secondary" className="shrink-0">
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <h3 className="font-bold text-lg text-gray-900">{recipe.name}</h3>
+                    <span className="text-sm text-gray-500 shrink-0">
                       辛さ 🌶 {recipe.spiceLevel}
-                    </Badge>
-                  </CardTitle>
+                    </span>
+                  </div>
                   {recipe.description && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">
+                    <p className="text-sm text-gray-600 line-clamp-2 mb-3">
                       {recipe.description}
                     </p>
                   )}
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-2 text-sm text-gray-500">
                     <span>{recipe.baseServings}人前</span>
                     <span>•</span>
                     <span>{recipe.recipeIngredients.length}種類の材料</span>
@@ -144,8 +136,8 @@ function RecipesContent() {
                       </>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             </Link>
           ))}
         </div>
@@ -156,36 +148,35 @@ function RecipesContent() {
 
 export default function RecipesPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white">
+    <div className="min-h-screen bg-white">
       <Toaster position="top-center" />
 
-      <header className="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <Link href="/" className="flex items-center gap-3">
+      <header className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-6 py-4">
+          <Link href="/" className="flex items-center gap-2">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
-              width={40}
-              height={40}
-              className="rounded-lg"
+              width={36}
+              height={36}
             />
-            <h1 className="text-2xl font-bold text-orange-600">Locipe</h1>
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
+              Locipe
+            </h1>
           </Link>
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-12">
-        <div className="max-w-5xl mx-auto">
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center min-h-[400px]">
-                <Loader2 className="h-8 w-8 animate-spin text-orange-600" />
-              </div>
-            }
-          >
-            <RecipesContent />
-          </Suspense>
-        </div>
+      <main className="max-w-6xl mx-auto px-6 py-10">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center min-h-[400px]">
+              <Loader2 className="h-8 w-8 animate-spin" style={{ color: '#E87722' }} />
+            </div>
+          }
+        >
+          <RecipesContent />
+        </Suspense>
       </main>
     </div>
   )
