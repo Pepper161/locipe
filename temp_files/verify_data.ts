@@ -30,14 +30,16 @@ async function main() {
     select: { id: true, name: true, spiceLevel: true, region: true }
   });
   console.log(`\n🍽️  Sample Recipes:`);
-  recipes.forEach(r => console.log(`   ${r.id}. ${r.name} (Spice: ${r.spiceLevel}, Region: ${r.region})`));
+  recipes.forEach((r: { id: number; name: string; spiceLevel: number; region: string | null }) =>
+    console.log(`   ${r.id}. ${r.name} (Spice: ${r.spiceLevel}, Region: ${r.region})`));
 
   const ingredients = await prisma.ingredient.findMany({
     take: 5,
     select: { name: true, aliases: true }
   });
   console.log(`\n🥬 Sample Ingredients:`);
-  ingredients.forEach(i => console.log(`   - ${i.name} (${i.aliases.slice(0, 2).join(', ')})`));
+  ingredients.forEach((i: { name: string; aliases: string[] }) =>
+    console.log(`   - ${i.name} (${i.aliases.slice(0, 2).join(', ')})`));
 
   await pool.end();
 }
