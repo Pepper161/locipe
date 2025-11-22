@@ -6,21 +6,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { NearbyStoresMap } from '@/components/nearby-stores-map'
 import { ArrowLeft, Loader2, Users, Plus, Minus, MapPin } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
-import type { RecipeWithIngredients } from '@/lib/types'
+import type { RecipeWithIngredients, NearbyStore } from '@/lib/types'
 
 type RecipeDetail = RecipeWithIngredients
-
-type NearbyStore = {
-  placeId: string
-  name: string
-  address: string | null
-  rating: number | null
-  userRatingsTotal: number | null
-  openNow: boolean | null
-  mapUrl?: string
-}
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -32,6 +23,11 @@ export default function RecipeDetailPage() {
   const [isLoadingStores, setIsLoadingStores] = useState(false)
   const [nearbyStores, setNearbyStores] = useState<NearbyStore[] | null>(null)
   const [storeError, setStoreError] = useState<string | null>(null)
+  const [currentLocation, setCurrentLocation] = useState<{
+    latitude: number
+    longitude: number
+  } | null>(null)
+  const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -137,8 +133,13 @@ export default function RecipeDetailPage() {
     setIsFindingStore(true)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        const coords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }
+        setCurrentLocation(coords)
         setIsFindingStore(false)
-        fetchNearbyStores(pos.coords.latitude, pos.coords.longitude)
+        fetchNearbyStores(coords.latitude, coords.longitude)
       },
       () => {
         toast.error('位置情報の取得に失敗しました')
@@ -292,55 +293,69 @@ export default function RecipeDetailPage() {
                 Googleマップのデータから候補を取得しています...
               </p>
             )}
-            {nearbyStores && nearbyStores.length === 0 && !isLoadingStores && !storeError && (
+            {nearbyStores &&
+              nearbyStores.length === 0 &&
+              !isLoadingStores &&
+              !storeError && (
               <p className="text-sm" style={{ color: '#666' }}>
                 現在地周辺でスーパー情報が見つかりませんでした。
               </p>
             )}
             {nearbyStores && nearbyStores.length > 0 && (
-              <ul className="space-y-3 pt-2">
-                {nearbyStores.map((store) => (
-                  <li
-                    key={store.placeId}
-                    className="p-3 rounded-xl border"
-                    style={{ borderColor: '#F0F0F0', backgroundColor: '#FFFDF9' }}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <p className="font-semibold" style={{ color: '#2C2C2C' }}>
-                          {store.name}
-                        </p>
-                        {store.address && (
-                          <p className="text-sm" style={{ color: '#666' }}>
-                            {store.address}
+              <div className="space-y-4 pt-2">
+                {mapsBrowserApiKey && (
+                  <NearbyStoresMap
+                    apiKey={mapsBrowserApiKey}
+                    stores={nearbyStores}
+                    userLocation={currentLocation}
+                  />
+                )}
+                <ul className="space-y-3">
+                  {nearbyStores.map((store) => (
+                    <li
+                      key={store.placeId ?? store.name}
+                      className="p-3 rounded-xl border"
+                      style={{ borderColor: '#F0F0F0', backgroundColor: '#FFFDF9' }}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <p className="font-semibold" style={{ color: '#2C2C2C' }}>
+                            {store.name}
                           </p>
-                        )}
-                        <div className="flex flex-wrap gap-3 text-xs" style={{ color: '#8A8A8A' }}>
-                          {store.rating !== null && (
-                            <span>★ {store.rating.toFixed(1)}（{store.userRatingsTotal ?? 0}件）</span>
+                          {store.address && (
+                            <p className="text-sm" style={{ color: '#666' }}>
+                              {store.address}
+                            </p>
                           )}
-                          {store.openNow !== null && (
-                            <span>{store.openNow ? '営業中' : '営業時間外'}</span>
-                          )}
+                          <div className="flex flex-wrap gap-3 text-xs" style={{ color: '#8A8A8A' }}>
+                            {store.rating !== null && (
+                              <span>
+                                ★ {store.rating.toFixed(1)}（{store.userRatingsTotal ?? 0}件）
+                              </span>
+                            )}
+                            {store.openNow !== null && (
+                              <span>{store.openNow ? '営業中' : '営業時間外'}</span>
+                            )}
+                          </div>
                         </div>
+                        {store.mapUrl && (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-full px-3"
+                            style={{ borderColor: '#E87722', color: '#E87722' }}
+                          >
+                            <a href={store.mapUrl} target="_blank" rel="noopener noreferrer">
+                              地図で開く
+                            </a>
+                          </Button>
+                        )}
                       </div>
-                      {store.mapUrl && (
-                        <Button
-                          asChild
-                          size="sm"
-                          variant="outline"
-                          className="h-8 rounded-full px-3"
-                          style={{ borderColor: '#E87722', color: '#E87722' }}
-                        >
-                          <a href={store.mapUrl} target="_blank" rel="noopener noreferrer">
-                            地図で開く
-                          </a>
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
 

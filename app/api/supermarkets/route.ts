@@ -1,22 +1,32 @@
 import { NextResponse } from 'next/server'
+import type { NearbyStore } from '@/lib/types'
 
 type PlacesResponse = {
-  results?: Array<{
-    place_id: string
-    name: string
-    vicinity?: string
-    formatted_address?: string
+  places?: Array<{
+    id?: string
+    displayName?: {
+      text?: string
+    }
+    formattedAddress?: string
     rating?: number
-    user_ratings_total?: number
-    opening_hours?: {
-      open_now?: boolean
+    userRatingCount?: number
+    currentOpeningHours?: {
+      openNow?: boolean
+    }
+    googleMapsUri?: string
+    location?: {
+      latitude?: number
+      longitude?: number
     }
   }>
-  status?: string
-  error_message?: string
+  error?: {
+    message?: string
+  }
 }
 
 const DEFAULT_RADIUS_METERS = 4000
+const PLACES_FIELD_MASK =
+  'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.currentOpeningHours.openNow,places.googleMapsUri,places.location'
 
 export async function POST(request: Request) {
   const apiKey = process.env.GOOGLE_MAPS_API_KEY
@@ -43,49 +53,60 @@ export async function POST(request: Request) {
       )
     }
 
-    const url = new URL('https://maps.googleapis.com/maps/api/place/nearbysearch/json')
-    url.searchParams.set('location', `${latitude},${longitude}`)
-    url.searchParams.set('radius', String(DEFAULT_RADIUS_METERS))
-    url.searchParams.set('type', 'supermarket')
-    url.searchParams.set('language', 'ja')
-    url.searchParams.set('key', apiKey)
-
-    const response = await fetch(url, {
-      // 位置情報はユーザーごとに異なるためキャッシュしない
+    const response = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': PLACES_FIELD_MASK,
+      },
+      body: JSON.stringify({
+        includedTypes: ['supermarket'],
+        maxResultCount: 5,
+        languageCode: 'en',
+        locationRestriction: {
+          circle: {
+            center: {
+              latitude,
+              longitude,
+            },
+            radius: DEFAULT_RADIUS_METERS,
+          },
+        },
+      }),
       cache: 'no-store',
     })
 
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: 'Google Maps APIの呼び出しに失敗しました' },
-        { status: 502 }
-      )
-    }
-
     const data = (await response.json()) as PlacesResponse
 
-    if (data.error_message) {
-      console.error('[supermarkets] Google Maps API error:', data.error_message)
+    if (!response.ok) {
+      console.error('[supermarkets] Google Maps API error:', data?.error?.message)
       return NextResponse.json(
-        { error: 'Google Maps APIからエラーが返されました' },
+        { error: data?.error?.message ?? 'Google Maps APIの呼び出しに失敗しました' },
         { status: 502 }
       )
     }
 
-    const results = (data.results ?? []).slice(0, 5).map((place) => ({
-      placeId: place.place_id,
-      name: place.name,
-      address: place.vicinity ?? place.formatted_address ?? null,
+    const results: NearbyStore[] = (data.places ?? []).map((place) => ({
+      placeId: place.id ?? null,
+      name: place.displayName?.text ?? '名称不明の店舗',
+      address: place.formattedAddress ?? null,
       rating: typeof place.rating === 'number' ? place.rating : null,
       userRatingsTotal:
-        typeof place.user_ratings_total === 'number' ? place.user_ratings_total : null,
+        typeof place.userRatingCount === 'number' ? place.userRatingCount : null,
       openNow:
-        typeof place.opening_hours?.open_now === 'boolean'
-          ? place.opening_hours?.open_now
+        typeof place.currentOpeningHours?.openNow === 'boolean'
+          ? place.currentOpeningHours.openNow
           : null,
-      mapUrl: place.place_id
-        ? `https://www.google.com/maps/place/?q=place_id:${place.place_id}`
-        : undefined,
+      mapUrl: place.googleMapsUri ?? null,
+      location:
+        typeof place.location?.latitude === 'number' &&
+        typeof place.location?.longitude === 'number'
+          ? {
+              latitude: place.location.latitude,
+              longitude: place.location.longitude,
+            }
+          : null,
     }))
 
     return NextResponse.json({ results })
