@@ -33,10 +33,10 @@ async function findIngredientAndRecipes(
   }
 
   const ingredients = await prisma.ingredient.findMany()
-  const matched = ingredients.find((item) => {
+  const matched = ingredients.find((item: Ingredient) => {
     const normalizedName = item.name.trim().toLowerCase()
     if (candidates.has(normalizedName)) return true
-    return item.aliases.some((alias) => candidates.has(alias.trim().toLowerCase()))
+    return item.aliases.some((alias: string) => candidates.has(alias.trim().toLowerCase()))
   })
 
   if (!matched) {
