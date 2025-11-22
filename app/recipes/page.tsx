@@ -148,17 +148,18 @@ function RecipesContent() {
 
 export default function RecipesPage() {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
 
-      <header className="bg-white border-b sticky top-0 z-10">
+      <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
         <div className="max-w-6xl mx-auto px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-3">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
               width={36}
               height={36}
+              className="rounded-lg"
             />
             <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
               Locipe

@@ -50,51 +50,25 @@ export default function Home() {
         return
       }
 
-      const matchResponse = await fetch('/api/ingredients', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          gemini: data,
-          ingredientName: matchedIngredient,
-          manualInput: hints,
-          alternatives:
-            data?.alternatives ??
-            data?.gemini?.alternatives ??
-            (matchedIngredient ? [matchedIngredient] : []),
-          ingredient: data?.ingredient,
-        }),
-      })
-
-      if (!matchResponse.ok) {
-        throw new Error('レシピ候補の取得に失敗しました')
-      }
-
-      const ingredientMatch = await matchResponse.json()
-
-      const resolvedName =
-        ingredientMatch?.ingredient?.name ??
-        data?.ingredient?.name ??
-        matchedIngredient
-
       const displayName =
-        ingredientMatch?.ingredient?.name ??
         data?.ingredient?.name ??
         data?.gemini?.ingredientNameJa ??
         matchedIngredient
 
       toast.success(`${displayName}を識別しました！`)
 
-      if (ingredientMatch?.hitCount === 0) {
+      const recipes = data?.recipes ?? []
+      if (recipes.length === 0) {
         toast.error('この食材に対応するレシピは見つかりませんでした')
       }
 
       const searchParams = new URLSearchParams()
-      if (resolvedName) {
-        searchParams.set('ingredient', resolvedName)
+      if (matchedIngredient) {
+        searchParams.set('ingredient', matchedIngredient)
       }
-      const candidates: string[] = ingredientMatch?.candidates ?? []
+
+      const alternatives = data?.gemini?.alternatives ?? []
+      const candidates = [matchedIngredient, ...alternatives].filter(Boolean)
       if (candidates.length > 0) {
         searchParams.set('candidates', candidates.join(','))
       }
@@ -182,7 +156,7 @@ export default function Home() {
             </Button>
             {location && (
               <p className="text-xs" style={{ color: '#999' }}>
-                📍 Kuala Lumpur, Malaysia
+                📍 位置情報を利用します
               </p>
             )}
           </div>

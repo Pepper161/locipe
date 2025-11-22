@@ -8,8 +8,6 @@ type ResultsPageProps = {
   searchParams?: Record<string, string | string[] | undefined>
 }
 
-const CARD_COUNT = 4
-
 function parseSearchParam(value?: string | string[]): string[] {
   if (!value) {
     return []
@@ -56,7 +54,6 @@ export default async function ResultsPage({ searchParams }: ResultsPageProps) {
     ? await findRecipesByIngredientTerms(candidateTerms)
     : { recipes: [], ingredients: [] }
 
-  const cards = Array.from({ length: CARD_COUNT }, (_, index) => recipes[index] ?? null)
   const displayIngredient =
     ingredients[0]?.name ?? candidateTerms[0] ?? '食材'
 
@@ -89,9 +86,15 @@ export default async function ResultsPage({ searchParams }: ResultsPageProps) {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {cards.map((recipe, index) =>
-            recipe ? (
+        {recipes.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-lg" style={{ color: '#666' }}>
+              この食材を使ったレシピはまだ登録されていません
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {recipes.map((recipe) => (
               <Link
                 key={recipe.id}
                 href={`/recipes/${recipe.id}`}
@@ -136,19 +139,9 @@ export default async function ResultsPage({ searchParams }: ResultsPageProps) {
                   </div>
                 </article>
               </Link>
-            ) : (
-              <div
-                key={`placeholder-${index}`}
-                className="flex items-center justify-center rounded-2xl border border-dashed p-8 text-center"
-                style={{ backgroundColor: '#FFF', borderColor: '#E0D5C7' }}
-              >
-                <p className="text-sm" style={{ color: '#999' }}>
-                  レシピを準備中
-                </p>
-              </div>
-            )
-          )}
-        </div>
+            ))}
+          </div>
+        )}
 
         <div className="flex justify-center pt-4">
           <Button
