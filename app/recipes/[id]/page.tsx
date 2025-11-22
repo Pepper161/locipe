@@ -6,19 +6,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Users, Plus, Minus } from 'lucide-react'
+import { NearbyStoresMap } from '@/components/nearby-stores-map'
+import { ArrowLeft, Loader2, Users, Plus, Minus, MapPin } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
-import type { RecipeWithIngredients } from '@/lib/types'
-import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
+import type { RecipeWithIngredients, NearbyStore } from '@/lib/types'
 
 type RecipeDetail = RecipeWithIngredients
-type Review = {
-  id: number
-  author: string
-  body: string
-  rating?: number | null
-  createdAt: string
-}
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -26,15 +19,15 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [servingMultiplier, setServingMultiplier] = useState(1)
-  const [selectedIngredient, setSelectedIngredient] =
-    useState<RecipeDetail['recipeIngredients'][number]['ingredient'] | null>(null)
-  const [isIngredientDialogOpen, setIsIngredientDialogOpen] = useState(false)
-  const [reviews, setReviews] = useState<Review[]>([])
-  const [isLoadingReviews, setIsLoadingReviews] = useState(true)
-  const [isSubmittingReview, setIsSubmittingReview] = useState(false)
-  const [reviewAuthor, setReviewAuthor] = useState('')
-  const [reviewBody, setReviewBody] = useState('')
-  const [reviewRating, setReviewRating] = useState<number | ''>('')
+  const [isFindingStore, setIsFindingStore] = useState(false)
+  const [isLoadingStores, setIsLoadingStores] = useState(false)
+  const [nearbyStores, setNearbyStores] = useState<NearbyStore[] | null>(null)
+  const [storeError, setStoreError] = useState<string | null>(null)
+  const [currentLocation, setCurrentLocation] = useState<{
+    latitude: number
+    longitude: number
+  } | null>(null)
+  const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -60,28 +53,6 @@ export default function RecipeDetailPage() {
       fetchRecipe()
     }
   }, [params.id, router])
-
-  useEffect(() => {
-    const fetchReviews = async () => {
-      if (!params.id) return
-      setIsLoadingReviews(true)
-      try {
-        const response = await fetch(`/api/recipes/${params.id}/reviews`)
-        if (!response.ok) {
-          throw new Error('レビューの取得に失敗しました')
-        }
-        const data = await response.json()
-        setReviews(data.reviews ?? [])
-      } catch (error) {
-        console.error('Error:', error)
-        toast.error('レビューの取得に失敗しました')
-      } finally {
-        setIsLoadingReviews(false)
-      }
-    }
-
-    fetchReviews()
-  }, [params.id])
 
   if (isLoading) {
     return (
@@ -112,69 +83,70 @@ export default function RecipeDetailPage() {
     .map((step) => step.trim())
     .filter(Boolean)
 
-  const handleIngredientClick = (
-    ingredient: RecipeDetail['recipeIngredients'][number]['ingredient']
-  ) => {
-    setSelectedIngredient(ingredient)
-    setIsIngredientDialogOpen(true)
-  }
-
-  const handleCloseIngredientDialog = () => {
-    setIsIngredientDialogOpen(false)
-    setSelectedIngredient(null)
-  }
-
-  const handleSubmitReview = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!recipe) return
-
-    const body = reviewBody.trim()
-    const author = reviewAuthor.trim()
-
-    if (!body) {
-      toast.error('コメントを入力してください')
-      return
-    }
-
-    if (body.length > 500) {
-      toast.error('コメントは500文字以内で入力してください')
-      return
-    }
-
-    setIsSubmittingReview(true)
+  const fetchNearbyStores = async (latitude: number, longitude: number) => {
     try {
-      const response = await fetch(`/api/recipes/${recipe.id}/reviews`, {
+      setStoreError(null)
+      setNearbyStores(null)
+      setIsLoadingStores(true)
+
+      const response = await fetch('/api/supermarkets', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          author: author || undefined,
-          body,
-          rating: reviewRating === '' ? undefined : reviewRating,
-        }),
+        body: JSON.stringify({ latitude, longitude }),
       })
 
       if (!response.ok) {
-        const payload = await response.json().catch(() => ({}))
-        throw new Error(payload.error || 'レビューの投稿に失敗しました')
+        throw new Error('周辺のスーパー情報を取得できませんでした')
       }
 
       const data = await response.json()
-      const newReview: Review = data.review
-      setReviews((prev) => [newReview, ...prev])
-      setReviewBody('')
-      setReviewAuthor('')
-      setReviewRating('')
-      toast.success('レビューを投稿しました')
+      const stores: NearbyStore[] = data?.results ?? []
+      setNearbyStores(stores)
+
+      if (stores.length > 0) {
+        toast.success('近くのスーパー候補を取得しました')
+      } else {
+        toast('周辺でスーパー情報が見つかりませんでした', {
+          icon: 'ℹ️',
+        })
+      }
     } catch (error) {
-      console.error('Error:', error)
-      toast.error(
-        error instanceof Error ? error.message : 'レビューの投稿に失敗しました'
-      )
+      console.error('fetchNearbyStores error', error)
+      setStoreError('周辺のスーパー情報を取得できませんでした')
+      toast.error('Googleマップの検索に失敗しました')
     } finally {
-      setIsSubmittingReview(false)
+      setIsLoadingStores(false)
     }
+  }
+
+  const handleFindSupermarkets = () => {
+    if (isFindingStore || isLoadingStores) return
+
+    if (!navigator.geolocation) {
+      toast.error('このブラウザでは位置情報を取得できません')
+      setStoreError('位置情報が許可されていないため検索できません')
+      return
+    }
+
+    setIsFindingStore(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }
+        setCurrentLocation(coords)
+        setIsFindingStore(false)
+        fetchNearbyStores(coords.latitude, coords.longitude)
+      },
+      () => {
+        toast.error('位置情報の取得に失敗しました')
+        setStoreError('位置情報の取得に失敗しました')
+        setIsFindingStore(false)
+      }
+    )
   }
 
   return (
@@ -273,24 +245,15 @@ export default function RecipeDetailPage() {
             <div className="px-6 py-5">
               <ul className="space-y-3">
                 {recipe.recipeIngredients.map((item, index) => (
-                  <li
-                    key={index}
-                    className="flex justify-between items-start py-2 border-b last:border-0"
-                    style={{ borderColor: '#F0F0F0' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleIngredientClick(item.ingredient)}
-                      className="text-left font-medium capitalize hover:text-orange-600 transition-colors"
-                      style={{ color: '#2C2C2C' }}
-                    >
+                  <li key={index} className="flex justify-between items-start py-2 border-b last:border-0" style={{ borderColor: '#F0F0F0' }}>
+                    <span className="font-medium capitalize" style={{ color: '#2C2C2C' }}>
                       {item.ingredient.name}
                       {item.note && (
                         <span className="text-sm ml-2" style={{ color: '#999' }}>
                           ({item.note})
                         </span>
                       )}
-                    </button>
+                    </span>
                     <span style={{ color: '#666' }}>
                       {adjustAmount(item.amount, item.unit)}
                     </span>
@@ -298,6 +261,102 @@ export default function RecipeDetailPage() {
                 ))}
               </ul>
             </div>
+          </div>
+
+          <div className="rounded-2xl p-6 space-y-3" style={{ backgroundColor: '#FFF' }}>
+            <div>
+              <h3 className="text-xl font-bold mb-1" style={{ color: '#2C2C2C' }}>食材の買い出し</h3>
+              <p className="text-sm" style={{ color: '#666' }}>
+                Googleマップで近くのスーパーを開き、必要な食材をまとめて探しましょう。
+              </p>
+            </div>
+            <Button
+              onClick={handleFindSupermarkets}
+              disabled={isFindingStore || isLoadingStores}
+              className="w-full justify-center gap-2 rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
+              <MapPin className="h-4 w-4" />
+              {isFindingStore
+                ? '位置情報を取得中...'
+                : isLoadingStores
+                  ? 'スーパー候補を検索中...'
+                  : '近くのスーパーを探す'}
+            </Button>
+            {storeError && (
+              <p className="text-sm" style={{ color: '#D14343' }}>
+                {storeError}
+              </p>
+            )}
+            {isLoadingStores && (
+              <p className="text-sm" style={{ color: '#666' }}>
+                Googleマップのデータから候補を取得しています...
+              </p>
+            )}
+            {nearbyStores &&
+              nearbyStores.length === 0 &&
+              !isLoadingStores &&
+              !storeError && (
+              <p className="text-sm" style={{ color: '#666' }}>
+                現在地周辺でスーパー情報が見つかりませんでした。
+              </p>
+            )}
+            {nearbyStores && nearbyStores.length > 0 && (
+              <div className="space-y-4 pt-2">
+                {mapsBrowserApiKey && (
+                  <NearbyStoresMap
+                    apiKey={mapsBrowserApiKey}
+                    stores={nearbyStores}
+                    userLocation={currentLocation}
+                  />
+                )}
+                <ul className="space-y-3">
+                  {nearbyStores.map((store) => (
+                    <li
+                      key={store.placeId ?? store.name}
+                      className="p-3 rounded-xl border"
+                      style={{ borderColor: '#F0F0F0', backgroundColor: '#FFFDF9' }}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <p className="font-semibold" style={{ color: '#2C2C2C' }}>
+                            {store.name}
+                          </p>
+                          {store.address && (
+                            <p className="text-sm" style={{ color: '#666' }}>
+                              {store.address}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-3 text-xs" style={{ color: '#8A8A8A' }}>
+                            {store.rating !== null && (
+                              <span>
+                                ★ {store.rating.toFixed(1)}（{store.userRatingsTotal ?? 0}件）
+                              </span>
+                            )}
+                            {store.openNow !== null && (
+                              <span>{store.openNow ? '営業中' : '営業時間外'}</span>
+                            )}
+                          </div>
+                        </div>
+                        {store.mapUrl && (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-full px-3"
+                            style={{ borderColor: '#E87722', color: '#E87722' }}
+                          >
+                            <a href={store.mapUrl} target="_blank" rel="noopener noreferrer">
+                              地図で開く
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>
@@ -320,117 +379,6 @@ export default function RecipeDetailPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl overflow-hidden space-y-0" style={{ backgroundColor: '#FFF' }}>
-            <div className="px-6 py-5 border-b" style={{ borderColor: '#F0F0F0' }}>
-              <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>みんなのコメント</h3>
-            </div>
-            <div className="px-6 py-5 space-y-6">
-              <form className="space-y-4" onSubmit={handleSubmitReview}>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold" style={{ color: '#2C2C2C' }}>
-                      ニックネーム（任意）
-                    </label>
-                    <input
-                      type="text"
-                      value={reviewAuthor}
-                      onChange={(e) => setReviewAuthor(e.target.value)}
-                      placeholder="例：料理好き太郎"
-                      className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"
-                      style={{ borderColor: '#E5E7EB' }}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold" style={{ color: '#2C2C2C' }}>
-                      星評価（任意）
-                    </label>
-                    <select
-                      value={reviewRating === '' ? '' : reviewRating}
-                      onChange={(e) =>
-                        setReviewRating(e.target.value ? Number(e.target.value) : '')
-                      }
-                      className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"
-                      style={{ borderColor: '#E5E7EB' }}
-                    >
-                      <option value="">未選択</option>
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <option key={value} value={value}>
-                          {value} - {value === 5 ? '最高！' : value === 1 ? 'いまいち' : 'まあまあ'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold" style={{ color: '#2C2C2C' }}>
-                    コメント
-                  </label>
-                  <textarea
-                    value={reviewBody}
-                    onChange={(e) => setReviewBody(e.target.value)}
-                    placeholder="作ってみた感想やコツを共有しましょう（500文字まで）"
-                    rows={4}
-                    className="w-full rounded-xl border px-3 py-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-orange-300"
-                    style={{ borderColor: '#E5E7EB' }}
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    size="lg"
-                    disabled={isSubmittingReview}
-                    className="rounded-xl"
-                    style={{ backgroundColor: '#E87722', color: 'white' }}
-                  >
-                    {isSubmittingReview ? '投稿中...' : 'コメントを投稿する'}
-                  </Button>
-                </div>
-              </form>
-
-              <div className="space-y-4">
-                {isLoadingReviews ? (
-                  <div className="flex items-center gap-2 text-sm" style={{ color: '#666' }}>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    読み込み中...
-                  </div>
-                ) : reviews.length === 0 ? (
-                  <p className="text-sm" style={{ color: '#666' }}>
-                    まだコメントはありません。最初の感想を共有しましょう！
-                  </p>
-                ) : (
-                  <ul className="space-y-4">
-                    {reviews.map((review) => (
-                      <li
-                        key={review.id}
-                        className="rounded-xl border p-4 space-y-2"
-                        style={{ borderColor: '#F0F0F0', backgroundColor: '#FFF' }}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="font-semibold text-sm" style={{ color: '#2C2C2C' }}>
-                            {review.author || '名無し'}
-                          </div>
-                          <div className="text-xs" style={{ color: '#999' }}>
-                            {review.createdAt
-                              ? new Date(review.createdAt).toLocaleDateString('ja-JP')
-                              : ''}
-                          </div>
-                        </div>
-                        {review.rating ? (
-                          <div className="text-sm" style={{ color: '#E87722' }}>
-                            {'★'.repeat(review.rating).padEnd(5, '☆')}
-                          </div>
-                        ) : null}
-                        <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: '#2C2C2C' }}>
-                          {review.body}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </div>
-
           <div className="flex justify-center pt-4">
             <Button
               size="lg"
@@ -443,12 +391,6 @@ export default function RecipeDetailPage() {
           </div>
         </div>
       </main>
-
-      <IngredientDetailDialog
-        ingredient={selectedIngredient}
-        open={isIngredientDialogOpen}
-        onClose={handleCloseIngredientDialog}
-      />
     </div>
   )
 }

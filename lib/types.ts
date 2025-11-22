@@ -36,3 +36,17 @@ export interface ImageUploadRequest {
     longitude: number
   }
 }
+
+export interface NearbyStore {
+  placeId: string | null
+  name: string
+  address: string | null
+  rating: number | null
+  userRatingsTotal: number | null
+  openNow: boolean | null
+  mapUrl?: string | null
+  location: {
+    latitude: number
+    longitude: number
+  } | null
+}

@@ -31,7 +31,7 @@ export async function GET(
       )
     }
 
-    const reviews = await prisma.review.findMany({
+    const reviews = await getReviewClient(prisma).findMany({
       where: { recipeId },
       orderBy: { createdAt: 'desc' },
     })
@@ -99,7 +99,7 @@ export async function POST(
       )
     }
 
-    const created = await prisma.review.create({
+    const created = await getReviewClient(prisma).create({
       data: {
         recipeId,
         author,
@@ -116,4 +116,32 @@ export async function POST(
       { status: 500 }
     )
   }
+}
+type ReviewRecord = {
+  id: number
+  recipeId: number
+  author: string
+  body: string
+  rating: number | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+type ReviewDelegate = {
+  findMany: (args: {
+    where: { recipeId: number }
+    orderBy: { createdAt: 'desc' }
+  }) => Promise<ReviewRecord[]>
+  create: (args: {
+    data: {
+      recipeId: number
+      author: string
+      body: string
+      rating: number | null
+    }
+  }) => Promise<ReviewRecord>
+}
+
+function getReviewClient(client: typeof prisma): ReviewDelegate {
+  return (client as unknown as { review: ReviewDelegate }).review
 }

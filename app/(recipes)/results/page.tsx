@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 
+type SearchParamsInit = Record<string, string | string[] | undefined>
+
 type ResultsPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>
+  searchParams?: SearchParamsInit | Promise<SearchParamsInit>
 }
 
 function parseSearchParam(value?: string | string[]): string[] {
@@ -24,7 +26,7 @@ function parseSearchParam(value?: string | string[]): string[] {
     )
 }
 
-function collectQueryTerms(params?: Record<string, string | string[] | undefined>): string[] {
+function collectQueryTerms(params?: SearchParamsInit): string[] {
   const terms = new Set<string>()
   if (!params) {
     return []
@@ -47,8 +49,12 @@ function renderSpiceIcons(level: number) {
 }
 
 export default async function ResultsPage({ searchParams }: ResultsPageProps) {
-  const resolvedSearchParams = searchParams ? await searchParams : undefined
-  const candidateTerms = collectQueryTerms(resolvedSearchParams)
+  const resolvedParams =
+    typeof searchParams === 'object' && searchParams && 'then' in searchParams
+      ? await searchParams
+      : searchParams
+
+  const candidateTerms = collectQueryTerms(resolvedParams)
   const hasQuery = candidateTerms.length > 0
 
   const { recipes, ingredients } = hasQuery

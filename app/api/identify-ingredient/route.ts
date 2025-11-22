@@ -1,26 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Ingredient } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { normalizeIngredientTerms } from '@/lib/ingredients'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
 
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
+const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 
 function buildCandidateSet(payload: GeminiIngredientResponse) {
-  const rawCandidates: string[] = []
+  const candidates = new Set<string>()
   const push = (value?: string) => {
     if (!value) return
-    rawCandidates.push(value)
+    const normalized = value.trim().toLowerCase()
+    if (normalized) {
+      candidates.add(normalized)
+    }
   }
 
   push(payload.ingredientName)
   push(payload.ingredientNameJa)
   payload.alternatives?.forEach((alt) => push(alt))
 
-  const normalized = normalizeIngredientTerms(rawCandidates)
-  return new Set(normalized)
+  return candidates
 }
 
 async function findIngredientAndRecipes(
@@ -31,10 +33,10 @@ async function findIngredientAndRecipes(
   }
 
   const ingredients = await prisma.ingredient.findMany()
-  const matched = ingredients.find((item) => {
+  const matched = ingredients.find((item: Ingredient) => {
     const normalizedName = item.name.trim().toLowerCase()
     if (candidates.has(normalizedName)) return true
-    return item.aliases.some((alias) => candidates.has(alias.trim().toLowerCase()))
+    return item.aliases.some((alias: string) => candidates.has(alias.trim().toLowerCase()))
   })
 
   if (!matched) {
@@ -96,8 +98,7 @@ export async function POST(request: NextRequest) {
 
     const { GoogleGenerativeAI } = await import('@google/generative-ai')
     const genAI = new GoogleGenerativeAI(apiKey)
-    // Gemini 2.5 Flash - fast and intelligent, best price-performance
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
+    const model = genAI.getGenerativeModel({ model: geminiModel })
     const locationHint =
       latitude && longitude
         ? `User location: Latitude ${latitude}, Longitude ${longitude}. Use this to infer regional ingredients common in this area.`
