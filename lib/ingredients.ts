@@ -75,22 +75,19 @@ export async function findRecipesByIngredientTerms(
       ? whereConditions[0]
       : { OR: whereConditions }
 
-  const ingredients = await prisma.ingredient.findMany({
-    where,
-    include: {
-      recipeIngredients: {
-        include: {
-          recipe: {
-            include: {
-              recipeIngredients: {
-                include: {
-                  ingredient: {
-                    select: {
-                      id: true,
-                      name: true,
-                      aliases: true,
-                      imageUrl: true,
-                    },
+  const ingredientQueryInclude = {
+    recipeIngredients: {
+      include: {
+        recipe: {
+          include: {
+            recipeIngredients: {
+              include: {
+                ingredient: {
+                  select: {
+                    id: true,
+                    name: true,
+                    aliases: true,
+                    imageUrl: true,
                   },
                 },
               },
@@ -99,6 +96,11 @@ export async function findRecipesByIngredientTerms(
         },
       },
     },
+  } satisfies Prisma.IngredientInclude
+
+  const ingredients = await prisma.ingredient.findMany({
+    where,
+    include: ingredientQueryInclude,
     orderBy: {
       updatedAt: 'desc',
     },
@@ -109,9 +111,8 @@ export async function findRecipesByIngredientTerms(
   }
 
   const recipeMap = new Map<number, RecipeWithIngredients>()
-  type IngredientWithRecipes = typeof ingredients[number]
 
-  ingredients.forEach((ingredient: IngredientWithRecipes) => {
+  ingredients.forEach((ingredient: Prisma.IngredientGetPayload<typeof ingredientQueryInclude>) => {
     ingredient.recipeIngredients.forEach(({ recipe }) => {
       if (!recipeMap.has(recipe.id)) {
         recipeMap.set(recipe.id, recipe as RecipeWithIngredients)
