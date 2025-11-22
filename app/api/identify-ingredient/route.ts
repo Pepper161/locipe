@@ -97,30 +97,46 @@ export async function POST(request: NextRequest) {
 
     const { GoogleGenerativeAI } = await import('@google/generative-ai')
     const genAI = new GoogleGenerativeAI(apiKey)
-    // Gemini 2.0 Flashモデルを使用
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' })
+    // Gemini 1.5 Flash (stable) を使用
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
     const locationHint =
       latitude && longitude
-        ? `ユーザーの位置情報（緯度:${latitude}, 経度:${longitude}）もヒントにしてください。`
-        : '位置情報は提供されていません。'
+        ? `User location: Latitude ${latitude}, Longitude ${longitude}. Use this to infer regional ingredients common in this area.`
+        : 'No location data provided.'
 
-    const prompt = `あなたはマレーシア/東南アジアの食材に詳しいフードガイドです。以下の条件で、画像に写った主要な食材を1つ特定してください。
-${hints ? `ユーザーからのヒント: ${hints}` : 'ユーザーからの追加ヒントはありません。'}
+    const prompt = `You are an expert food ingredient identifier specializing in Southeast Asian and Malaysian ingredients.
+
+Task: Identify the PRIMARY ingredient shown in this image.
+
+${hints ? `User hints: ${hints}` : 'No additional user hints provided.'}
 ${locationHint}
 
-必ず以下のJSONだけで回答してください:
+Instructions:
+1. Focus on the MAIN ingredient in the image (ignore background items or multiple ingredients)
+2. Provide the most commonly used English name in lowercase
+3. Include ALL possible alternative names, especially:
+   - Local/regional names (e.g., "kangkung", "bendi")
+   - English variants (e.g., "lady's finger", "okra")
+   - Plural/singular forms (e.g., "lady's fingers" and "lady's finger")
+   - Common misspellings or alternative spellings
+   - Japanese katakana names
+4. Confidence should be 0.8+ only if you're very certain
+5. Description should focus on visual characteristics (color, shape, texture)
+
+Output ONLY valid JSON in this exact format:
 {
-  "ingredientName": "食材の一般的な英語名（小文字）",
-  "ingredientNameJa": "日本語での名称",
-  "confidence": 0.0-1.0,
-  "alternatives": ["別名1", "別名2"],
-  "description": "食材の特徴を日本語で30文字程度"
+  "ingredientName": "primary english name in lowercase",
+  "ingredientNameJa": "日本語名",
+  "confidence": 0.95,
+  "alternatives": ["alternative1", "alternative2", "alternative3", "カタカナ名"],
+  "description": "Visual description in Japanese (30-50 characters)"
 }
 
-条件:
-- 食材が複数写っていても最も主要な1つのみ。
-- 英語名と別名には lady's finger / kangkung のような地域名も含める。
-- JSON以外の出力は禁止。`
+CRITICAL:
+- Output ONLY the JSON object, no other text
+- Include at least 3-5 alternatives for better matching
+- All English names must be lowercase
+- alternatives array must include both singular/plural forms if applicable`
 
     const result = await model.generateContent([
       {

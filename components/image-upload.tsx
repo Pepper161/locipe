@@ -99,17 +99,23 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
             )}
           </div>
 
-          <div className="space-y-2">
-            <label htmlFor="hints" className="text-sm font-medium block" style={{ color: '#666' }}>
-              補足情報（任意）
-            </label>
-            <Input
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="hints" className="text-base font-semibold block mb-1" style={{ color: '#2C2C2C' }}>
+                食材の特徴（任意）
+              </label>
+              <p className="text-xs" style={{ color: '#999' }}>
+                色や形、質感などの特徴を入力すると識別精度が上がります
+              </p>
+            </div>
+            <textarea
               id="hints"
-              placeholder="例：中力粉、ネバネバしている"
+              placeholder="例：細長くて緑色、ネバネバした食感がある"
               value={hints}
               onChange={(e) => setHints(e.target.value)}
               disabled={isLoading}
-              className="h-11 rounded-xl border-none"
+              rows={3}
+              className="w-full px-4 py-3 rounded-xl border-none resize-none focus:outline-none focus:ring-2 focus:ring-orange-300"
               style={{ backgroundColor: '#F5EFE6' }}
             />
           </div>
