@@ -87,7 +87,7 @@ export default function RecipeDetailPage() {
 
   const instructionSteps = recipe.instructions
     .split('\n')
-    .map((step) => step.trim())
+    .map((step: string) => step.trim())
     .filter(Boolean)
 
   const fetchNearbyStores = async (latitude: number, longitude: number) => {
