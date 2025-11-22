@@ -50,11 +50,6 @@ export default function Home() {
         return
       }
 
-      const displayName =
-        data?.ingredient?.name ??
-        data?.gemini?.ingredientNameJa ??
-        matchedIngredient
-
       const matchResponse = await fetch('/api/ingredients', {
         method: 'POST',
         headers: {
