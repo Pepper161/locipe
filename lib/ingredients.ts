@@ -112,8 +112,11 @@ export async function findRecipesByIngredientTerms(
 
   const recipeMap = new Map<number, RecipeWithIngredients>()
 
-  ingredients.forEach((ingredient: Prisma.IngredientGetPayload<typeof ingredientQueryInclude>) => {
-    ingredient.recipeIngredients.forEach(({ recipe }) => {
+  type IngredientWithRecipes = Prisma.IngredientGetPayload<typeof ingredientQueryInclude>
+  type RecipeJoinItem = IngredientWithRecipes['recipeIngredients'][number]
+
+  ingredients.forEach((ingredient: IngredientWithRecipes) => {
+    ingredient.recipeIngredients.forEach(({ recipe }: RecipeJoinItem) => {
       if (!recipeMap.has(recipe.id)) {
         recipeMap.set(recipe.id, recipe as RecipeWithIngredients)
       }
