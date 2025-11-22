@@ -6,6 +6,7 @@ import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/type
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
+const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-1.5-flash-latest'
 
 function buildCandidateSet(payload: GeminiIngredientResponse) {
   const candidates = new Set<string>()
@@ -97,8 +98,7 @@ export async function POST(request: NextRequest) {
 
     const { GoogleGenerativeAI } = await import('@google/generative-ai')
     const genAI = new GoogleGenerativeAI(apiKey)
-    // Gemini 2.0 Flashモデルを使用
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' })
+    const model = genAI.getGenerativeModel({ model: geminiModel })
     const locationHint =
       latitude && longitude
         ? `ユーザーの位置情報（緯度:${latitude}, 経度:${longitude}）もヒントにしてください。`
