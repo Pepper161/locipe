@@ -109,8 +109,9 @@ export async function findRecipesByIngredientTerms(
   }
 
   const recipeMap = new Map<number, RecipeWithIngredients>()
+  type IngredientWithRecipes = typeof ingredients[number]
 
-  ingredients.forEach((ingredient) => {
+  ingredients.forEach((ingredient: IngredientWithRecipes) => {
     ingredient.recipeIngredients.forEach(({ recipe }) => {
       if (!recipeMap.has(recipe.id)) {
         recipeMap.set(recipe.id, recipe as RecipeWithIngredients)
