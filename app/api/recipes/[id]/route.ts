@@ -36,7 +36,14 @@ export async function GET(
       include: {
         recipeIngredients: {
           include: {
-            ingredient: true,
+            ingredient: {
+              select: {
+                id: true,
+                name: true,
+                aliases: true,
+                imageUrl: true,
+              },
+            },
           },
           orderBy: {
             ingredient: {

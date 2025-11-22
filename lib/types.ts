@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client'
 // Gemini APIのレスポンス型
 export interface GeminiIngredientResponse {
   ingredientName: string
+  ingredientNameJa?: string
+  description?: string
   confidence: number
   alternatives?: string[]
 }
@@ -12,7 +14,14 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
   include: {
     recipeIngredients: {
       include: {
-        ingredient: true
+        ingredient: {
+          select: {
+            id: true
+            name: true
+            aliases: true
+            imageUrl: true
+          }
+        }
       }
     }
   }

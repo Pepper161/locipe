@@ -18,7 +18,7 @@ export default function RecipeDetailPage() {
   const router = useRouter()
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [servingMultiplier, setServingMultiplier] = useState(1)
+  const [selectedServings, setSelectedServings] = useState(1)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -57,14 +57,15 @@ export default function RecipeDetailPage() {
     return null
   }
 
-  const adjustedServings = recipe.baseServings * servingMultiplier
+  const baseServings = recipe.baseServings || 1
+  const adjustedServings = selectedServings
 
   const adjustAmount = (amount?: number | null, unit?: string | null) => {
     if (amount == null) {
       return unit ? unit : '適量'
     }
 
-    const scaled = amount * servingMultiplier
+    const scaled = (amount * selectedServings) / baseServings
     const value = Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(2))
     return `${value}${unit ?? ''}`
   }
@@ -147,9 +148,9 @@ export default function RecipeDetailPage() {
                     {[1, 2, 3].map((multiplier) => (
                       <Button
                         key={multiplier}
-                        variant={servingMultiplier === multiplier ? 'default' : 'outline'}
+                        variant={selectedServings === multiplier ? 'default' : 'outline'}
                         size="sm"
-                        onClick={() => setServingMultiplier(multiplier)}
+                        onClick={() => setSelectedServings(multiplier)}
                       >
                         {multiplier}
                       </Button>

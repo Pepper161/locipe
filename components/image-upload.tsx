@@ -54,7 +54,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   return (
     <div className="w-full space-y-5">
       {!preview ? (
-        <div
+        <Card
           {...getRootProps()}
           className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
             isDragActive
@@ -89,10 +89,10 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
                 className="absolute top-3 right-3 bg-white rounded-full shadow hover:bg-gray-100 text-gray-700"
                 onClick={handleReset}
               >
-                <X className="h-4 w-4 text-gray-700" />
-              </button>
+                <X className="h-4 w-4" />
+              </Button>
             )}
-          </div>
+          </Card>
 
           <div className="space-y-2">
             <label htmlFor="hints" className="text-sm font-medium text-gray-900">
