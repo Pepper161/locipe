@@ -45,7 +45,7 @@ type RecipeSeed = {
 const ingredientSeeds: IngredientSeed[] = [
   {
     name: 'okra',
-    aliases: ["bendi", "lady's finger", "lady's finger", 'ガンボ', 'オクラ'],
+    aliases: ['bendi', "lady's finger", 'ladyfinger', 'ガンボ', 'オクラ'],
     imageUrl: '/images/ingredients/okra.jpg',
   },
   {
