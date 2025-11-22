@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { ArrowLeft, Loader2, Users, Plus, Minus } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 import type { RecipeWithIngredients } from '@/lib/types'
+import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 
 type RecipeDetail = RecipeWithIngredients
 
@@ -18,6 +19,9 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [servingMultiplier, setServingMultiplier] = useState(1)
+  const [selectedIngredient, setSelectedIngredient] =
+    useState<RecipeDetail['recipeIngredients'][number]['ingredient'] | null>(null)
+  const [isIngredientDialogOpen, setIsIngredientDialogOpen] = useState(false)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -72,6 +76,18 @@ export default function RecipeDetailPage() {
     .split('\n')
     .map((step) => step.trim())
     .filter(Boolean)
+
+  const handleIngredientClick = (
+    ingredient: RecipeDetail['recipeIngredients'][number]['ingredient']
+  ) => {
+    setSelectedIngredient(ingredient)
+    setIsIngredientDialogOpen(true)
+  }
+
+  const handleCloseIngredientDialog = () => {
+    setIsIngredientDialogOpen(false)
+    setSelectedIngredient(null)
+  }
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
@@ -169,15 +185,24 @@ export default function RecipeDetailPage() {
             <div className="px-6 py-5">
               <ul className="space-y-3">
                 {recipe.recipeIngredients.map((item, index) => (
-                  <li key={index} className="flex justify-between items-start py-2 border-b last:border-0" style={{ borderColor: '#F0F0F0' }}>
-                    <span className="font-medium capitalize" style={{ color: '#2C2C2C' }}>
+                  <li
+                    key={index}
+                    className="flex justify-between items-start py-2 border-b last:border-0"
+                    style={{ borderColor: '#F0F0F0' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleIngredientClick(item.ingredient)}
+                      className="text-left font-medium capitalize hover:text-orange-600 transition-colors"
+                      style={{ color: '#2C2C2C' }}
+                    >
                       {item.ingredient.name}
                       {item.note && (
                         <span className="text-sm ml-2" style={{ color: '#999' }}>
                           ({item.note})
                         </span>
                       )}
-                    </span>
+                    </button>
                     <span style={{ color: '#666' }}>
                       {adjustAmount(item.amount, item.unit)}
                     </span>
@@ -219,6 +244,12 @@ export default function RecipeDetailPage() {
           </div>
         </div>
       </main>
+
+      <IngredientDetailDialog
+        ingredient={selectedIngredient}
+        open={isIngredientDialogOpen}
+        onClose={handleCloseIngredientDialog}
+      />
     </div>
   )
 }
