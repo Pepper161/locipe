@@ -1,6 +1,24 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import pg from 'pg';
 
-const prisma = new PrismaClient();
+const { Pool } = pg;
+
+// Parse connection string and add SSL configuration
+const connectionString = process.env.locipe_POSTGRES_URL_NON_POOLING;
+const url = new URL(connectionString!);
+const pool = new Pool({
+  host: url.hostname,
+  port: parseInt(url.port),
+  user: url.username,
+  password: url.password,
+  database: url.pathname.slice(1),
+  ssl: { rejectUnauthorized: false },
+});
+const adapter = new PrismaPg(pool);
+
+const prisma = new PrismaClient({ adapter });
 
 type IngredientSeed = {
   name: string;
