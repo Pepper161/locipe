@@ -52,33 +52,38 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   }
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-4">
       {!preview ? (
         <div
           {...getRootProps()}
-          className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
-            isDragActive
-              ? 'border-gray-400 bg-gray-50'
-              : 'border-gray-300 hover:border-gray-400'
+          className={`rounded-2xl p-16 text-center cursor-pointer transition-all ${
+            isDragActive ? 'scale-[0.98]' : ''
           } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          style={{
+            backgroundColor: '#F5EFE6',
+            border: 'none'
+          }}
         >
           <input {...getInputProps()} />
-          <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-          <p className="text-lg font-medium text-gray-900 mb-1">
-            {isDragActive ? '画像をドロップしてください' : '食材の写真をアップロード'}
-          </p>
-          <p className="text-sm text-gray-500">クリックして選択、またはドラッグ＆ドロップ</p>
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
+              <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
+            </div>
+            <p className="text-base font-medium" style={{ color: '#E87722' }}>
+              食材を撮影
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="space-y-5">
-          <Card className="relative overflow-hidden border rounded-lg">
-            <div className="relative w-full h-[400px] bg-gray-50">
+        <div className="space-y-4">
+          <div className="relative overflow-hidden rounded-2xl" style={{ backgroundColor: '#FFF' }}>
+            <div className="relative w-full h-[280px]">
               <Image
                 src={preview}
                 alt="アップロード画像"
                 fill
                 sizes="(max-width: 768px) 100vw, 640px"
-                className="object-contain"
+                className="object-cover"
                 unoptimized
               />
             </div>
@@ -86,34 +91,35 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
               <Button
                 variant="ghost"
                 size="icon"
-                className="absolute top-3 right-3 bg-white rounded-full shadow hover:bg-gray-100 text-gray-700"
+                className="absolute top-2 right-2 bg-white/90 rounded-full shadow-sm hover:bg-white"
                 onClick={handleReset}
               >
-                <X className="h-4 w-4 text-gray-700" />
+                <X className="h-4 w-4" style={{ color: '#666' }} />
               </Button>
             )}
-          </Card>
+          </div>
 
           <div className="space-y-2">
-            <label htmlFor="hints" className="text-sm font-medium text-gray-900">
+            <label htmlFor="hints" className="text-sm font-medium block" style={{ color: '#666' }}>
               補足情報（任意）
             </label>
             <Input
               id="hints"
-              placeholder="例：細長くて緑色、ネバネバしている"
+              placeholder="例：中力粉、ネバネバしている"
               value={hints}
               onChange={(e) => setHints(e.target.value)}
               disabled={isLoading}
-              className="h-11 rounded-lg"
+              className="h-11 rounded-xl border-none"
+              style={{ backgroundColor: '#F5EFE6' }}
             />
           </div>
 
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !selectedFile}
-            className="w-full h-12 text-base font-semibold rounded-lg transition-all"
+            className="w-full h-12 text-base font-medium rounded-xl transition-all shadow-sm"
             style={{
-              backgroundColor: isLoading || !selectedFile ? undefined : '#E87722',
+              backgroundColor: isLoading || !selectedFile ? '#CCC' : '#E87722',
               color: 'white',
             }}
           >
@@ -123,7 +129,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
                 食材を識別中...
               </>
             ) : (
-              '食材を識別する'
+              '料理を提案する'
             )}
           </Button>
         </div>

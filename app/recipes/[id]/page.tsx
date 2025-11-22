@@ -75,17 +75,18 @@ export default function RecipeDetailPage() {
     .filter(Boolean)
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
 
-      <header className="border-b bg-white sticky top-0 z-10">
+      <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
         <div className="max-w-6xl mx-auto px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-3">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
               width={36}
               height={36}
+              className="rounded-lg"
             />
             <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
               Locipe
@@ -134,83 +135,88 @@ export default function RecipeDetailPage() {
             )}
           </div>
 
-          <Card>
-            <CardHeader>
+          <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>
+            <div className="px-6 py-5 border-b" style={{ borderColor: '#F0F0F0' }}>
               <div className="flex items-center justify-between">
-                <CardTitle>材料</CardTitle>
+                <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>材料</h3>
                 <div className="flex items-center gap-3">
-                  <Badge variant="outline" className="gap-1 text-base px-3 py-1">
+                  <div className="flex items-center gap-2 text-sm" style={{ color: '#666' }}>
                     <Users className="h-4 w-4" />
                     {adjustedServings}人前
-                  </Badge>
-                  <div className="flex items-center gap-2 border rounded-lg p-1">
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg p-1" style={{ backgroundColor: '#F5EFE6' }}>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setServingMultiplier(Math.max(1, servingMultiplier - 1))}
                       disabled={servingMultiplier <= 1}
-                      className="h-8 w-8 p-0"
+                      className="h-7 w-7 p-0 hover:bg-transparent"
                     >
-                      <Minus className="h-4 w-4" />
+                      <Minus className="h-4 w-4" style={{ color: '#666' }} />
                     </Button>
-                    <span className="text-lg font-semibold min-w-[2rem] text-center">
+                    <span className="text-base font-semibold min-w-[2rem] text-center" style={{ color: '#2C2C2C' }}>
                       {servingMultiplier}
                     </span>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setServingMultiplier(servingMultiplier + 1)}
-                      className="h-8 w-8 p-0"
+                      className="h-7 w-7 p-0 hover:bg-transparent"
                     >
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-4 w-4" style={{ color: '#666' }} />
                     </Button>
                   </div>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent>
+            </div>
+            <div className="px-6 py-5">
               <ul className="space-y-3">
                 {recipe.recipeIngredients.map((item, index) => (
-                  <li key={index} className="flex justify-between items-start border-b pb-2 last:border-0">
-                    <span className="font-medium capitalize">
+                  <li key={index} className="flex justify-between items-start py-2 border-b last:border-0" style={{ borderColor: '#F0F0F0' }}>
+                    <span className="font-medium capitalize" style={{ color: '#2C2C2C' }}>
                       {item.ingredient.name}
                       {item.note && (
-                        <span className="text-sm text-muted-foreground ml-2">
+                        <span className="text-sm ml-2" style={{ color: '#999' }}>
                           ({item.note})
                         </span>
                       )}
                     </span>
-                    <span className="text-muted-foreground">
+                    <span style={{ color: '#666' }}>
                       {adjustAmount(item.amount, item.unit)}
                     </span>
                   </li>
                 ))}
               </ul>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>作り方</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ol className="space-y-6">
+          <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>
+            <div className="px-6 py-5 border-b" style={{ borderColor: '#F0F0F0' }}>
+              <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>作り方</h3>
+            </div>
+            <div className="px-6 py-5">
+              <ol className="space-y-5">
                 {instructionSteps.map((step, index) => (
                   <li key={step} className="flex gap-4">
-                    <div className="flex-shrink-0 w-8 h-8 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center font-bold">
+                    <div className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: '#F5EFE6', color: '#E87722' }}>
                       {index + 1}
                     </div>
                     <div className="flex-1 space-y-2">
-                      <p className="text-base leading-relaxed">{step}</p>
+                      <p className="text-base leading-relaxed" style={{ color: '#2C2C2C' }}>{step}</p>
                     </div>
                   </li>
                 ))}
               </ol>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <div className="flex justify-center">
-            <Button size="lg" asChild>
+          <div className="flex justify-center pt-4">
+            <Button
+              size="lg"
+              asChild
+              className="rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
               <Link href="/">別の食材を探す</Link>
             </Button>
           </div>
