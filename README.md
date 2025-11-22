@@ -34,7 +34,7 @@ cp .env.example .env
 設定が必要な環境変数：
 - `locipe_POSTGRES_URL_NON_POOLING`: Prismaマイグレーション用のPostgreSQL接続URL（Direct connection/5432）
 - `GOOGLE_GEMINI_API_KEY`: Gemini APIキー（[こちら](https://makersuite.google.com/app/apikey)から取得）
-- `GEMINI_MODEL`（任意）: 使用する Gemini モデル名。未設定の場合は `gemini-1.5-flash-latest` を利用します。
+- `GEMINI_MODEL`（任意）: 使用する Gemini モデル名。未設定の場合は `gemini-2.5-flash` を利用します。
 
 ### 3. データベースのセットアップ
 

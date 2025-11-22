@@ -6,11 +6,21 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Users, Plus, Minus } from 'lucide-react'
+import { ArrowLeft, Loader2, Users, Plus, Minus, MapPin } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 import type { RecipeWithIngredients } from '@/lib/types'
 
 type RecipeDetail = RecipeWithIngredients
+
+type NearbyStore = {
+  placeId: string
+  name: string
+  address: string | null
+  rating: number | null
+  userRatingsTotal: number | null
+  openNow: boolean | null
+  mapUrl?: string
+}
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -18,6 +28,10 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [servingMultiplier, setServingMultiplier] = useState(1)
+  const [isFindingStore, setIsFindingStore] = useState(false)
+  const [isLoadingStores, setIsLoadingStores] = useState(false)
+  const [nearbyStores, setNearbyStores] = useState<NearbyStore[] | null>(null)
+  const [storeError, setStoreError] = useState<string | null>(null)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -72,6 +86,67 @@ export default function RecipeDetailPage() {
     .split('\n')
     .map((step) => step.trim())
     .filter(Boolean)
+
+  const fetchNearbyStores = async (latitude: number, longitude: number) => {
+    try {
+      setStoreError(null)
+      setNearbyStores(null)
+      setIsLoadingStores(true)
+
+      const response = await fetch('/api/supermarkets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ latitude, longitude }),
+      })
+
+      if (!response.ok) {
+        throw new Error('周辺のスーパー情報を取得できませんでした')
+      }
+
+      const data = await response.json()
+      const stores: NearbyStore[] = data?.results ?? []
+      setNearbyStores(stores)
+
+      if (stores.length > 0) {
+        toast.success('近くのスーパー候補を取得しました')
+      } else {
+        toast('周辺でスーパー情報が見つかりませんでした', {
+          icon: 'ℹ️',
+        })
+      }
+    } catch (error) {
+      console.error('fetchNearbyStores error', error)
+      setStoreError('周辺のスーパー情報を取得できませんでした')
+      toast.error('Googleマップの検索に失敗しました')
+    } finally {
+      setIsLoadingStores(false)
+    }
+  }
+
+  const handleFindSupermarkets = () => {
+    if (isFindingStore || isLoadingStores) return
+
+    if (!navigator.geolocation) {
+      toast.error('このブラウザでは位置情報を取得できません')
+      setStoreError('位置情報が許可されていないため検索できません')
+      return
+    }
+
+    setIsFindingStore(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsFindingStore(false)
+        fetchNearbyStores(pos.coords.latitude, pos.coords.longitude)
+      },
+      () => {
+        toast.error('位置情報の取得に失敗しました')
+        setStoreError('位置情報の取得に失敗しました')
+        setIsFindingStore(false)
+      }
+    )
+  }
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
@@ -185,6 +260,88 @@ export default function RecipeDetailPage() {
                 ))}
               </ul>
             </div>
+          </div>
+
+          <div className="rounded-2xl p-6 space-y-3" style={{ backgroundColor: '#FFF' }}>
+            <div>
+              <h3 className="text-xl font-bold mb-1" style={{ color: '#2C2C2C' }}>食材の買い出し</h3>
+              <p className="text-sm" style={{ color: '#666' }}>
+                Googleマップで近くのスーパーを開き、必要な食材をまとめて探しましょう。
+              </p>
+            </div>
+            <Button
+              onClick={handleFindSupermarkets}
+              disabled={isFindingStore || isLoadingStores}
+              className="w-full justify-center gap-2 rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
+              <MapPin className="h-4 w-4" />
+              {isFindingStore
+                ? '位置情報を取得中...'
+                : isLoadingStores
+                  ? 'スーパー候補を検索中...'
+                  : '近くのスーパーを探す'}
+            </Button>
+            {storeError && (
+              <p className="text-sm" style={{ color: '#D14343' }}>
+                {storeError}
+              </p>
+            )}
+            {isLoadingStores && (
+              <p className="text-sm" style={{ color: '#666' }}>
+                Googleマップのデータから候補を取得しています...
+              </p>
+            )}
+            {nearbyStores && nearbyStores.length === 0 && !isLoadingStores && !storeError && (
+              <p className="text-sm" style={{ color: '#666' }}>
+                現在地周辺でスーパー情報が見つかりませんでした。
+              </p>
+            )}
+            {nearbyStores && nearbyStores.length > 0 && (
+              <ul className="space-y-3 pt-2">
+                {nearbyStores.map((store) => (
+                  <li
+                    key={store.placeId}
+                    className="p-3 rounded-xl border"
+                    style={{ borderColor: '#F0F0F0', backgroundColor: '#FFFDF9' }}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="font-semibold" style={{ color: '#2C2C2C' }}>
+                          {store.name}
+                        </p>
+                        {store.address && (
+                          <p className="text-sm" style={{ color: '#666' }}>
+                            {store.address}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-3 text-xs" style={{ color: '#8A8A8A' }}>
+                          {store.rating !== null && (
+                            <span>★ {store.rating.toFixed(1)}（{store.userRatingsTotal ?? 0}件）</span>
+                          )}
+                          {store.openNow !== null && (
+                            <span>{store.openNow ? '営業中' : '営業時間外'}</span>
+                          )}
+                        </div>
+                      </div>
+                      {store.mapUrl && (
+                        <Button
+                          asChild
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-full px-3"
+                          style={{ borderColor: '#E87722', color: '#E87722' }}
+                        >
+                          <a href={store.mapUrl} target="_blank" rel="noopener noreferrer">
+                            地図で開く
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>

@@ -12,6 +12,8 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false)
   const [isLocating, setIsLocating] = useState(false)
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null)
+  const [locationLabel, setLocationLabel] = useState<string | null>(null)
+  const [isResolvingLocationLabel, setIsResolvingLocationLabel] = useState(false)
   const router = useRouter()
 
   const handleImageSelect = async (file: File, hints?: string) => {
@@ -86,6 +88,28 @@ export default function Home() {
     }
   }
 
+  const resolveLocationLabel = async (latitude: number, longitude: number) => {
+    try {
+      setIsResolvingLocationLabel(true)
+      const params = new URLSearchParams({
+        lat: String(latitude),
+        lng: String(longitude),
+      })
+      const response = await fetch(`/api/reverse-geocode?${params.toString()}`)
+      if (!response.ok) {
+        throw new Error('地名の取得に失敗しました')
+      }
+      const data = await response.json()
+      setLocationLabel(data?.displayName ?? null)
+    } catch (error) {
+      console.error('reverse geocode error', error)
+      setLocationLabel(null)
+      toast.error('周辺の地名を取得できませんでした')
+    } finally {
+      setIsResolvingLocationLabel(false)
+    }
+  }
+
   const handleUseLocation = () => {
     if (!navigator.geolocation) {
       toast.error('このブラウザでは位置情報を取得できません')
@@ -94,10 +118,12 @@ export default function Home() {
     setIsLocating(true)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        setLocationLabel(null)
         setLocation({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
         })
+        resolveLocationLabel(pos.coords.latitude, pos.coords.longitude)
         toast.success('現在地をヒントとして利用します')
         setIsLocating(false)
       },
@@ -155,9 +181,15 @@ export default function Home() {
               {isLocating ? '位置情報を取得中...' : '現在地をヒントに使う'}
             </Button>
             {location && (
-              <p className="text-xs" style={{ color: '#999' }}>
-                📍 位置情報を利用します
-              </p>
+              <div className="text-xs text-pretty space-y-1" style={{ color: '#999' }}>
+                <p>
+                  📍 位置情報を利用します（緯度: {location.latitude.toFixed(4)} / 経度: {location.longitude.toFixed(4)}）
+                </p>
+                {isResolvingLocationLabel && <p>周辺の地名を確認しています...</p>}
+                {!isResolvingLocationLabel && locationLabel && (
+                  <p>推定エリア: {locationLabel}</p>
+                )}
+              </div>
             )}
           </div>
         </div>
