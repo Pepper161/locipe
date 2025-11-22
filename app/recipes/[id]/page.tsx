@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { NearbyStoresMap } from '@/components/nearby-stores-map'
+import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 import { ArrowLeft, Loader2, Users, Plus, Minus, MapPin } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 import type { RecipeWithIngredients, NearbyStore } from '@/lib/types'
@@ -27,6 +28,12 @@ export default function RecipeDetailPage() {
     latitude: number
     longitude: number
   } | null>(null)
+  const [selectedIngredient, setSelectedIngredient] = useState<{
+    name: string
+    aliases: string[]
+    imageUrl?: string | null
+  } | null>(null)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
 
   useEffect(() => {
@@ -152,6 +159,11 @@ export default function RecipeDetailPage() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
+      <IngredientDetailDialog
+        ingredient={selectedIngredient}
+        open={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+      />
 
       <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
         <div className="max-w-6xl mx-auto px-6 py-4">
@@ -246,14 +258,26 @@ export default function RecipeDetailPage() {
               <ul className="space-y-3">
                 {recipe.recipeIngredients.map((item, index) => (
                   <li key={index} className="flex justify-between items-start py-2 border-b last:border-0" style={{ borderColor: '#F0F0F0' }}>
-                    <span className="font-medium capitalize" style={{ color: '#2C2C2C' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedIngredient({
+                          name: item.ingredient.name,
+                          aliases: item.ingredient.aliases,
+                          imageUrl: item.ingredient.imageUrl,
+                        })
+                        setIsDialogOpen(true)
+                      }}
+                      className="font-medium capitalize text-left hover:underline"
+                      style={{ color: '#2C2C2C' }}
+                    >
                       {item.ingredient.name}
                       {item.note && (
                         <span className="text-sm ml-2" style={{ color: '#999' }}>
                           ({item.note})
                         </span>
                       )}
-                    </span>
+                    </button>
                     <span style={{ color: '#666' }}>
                       {adjustAmount(item.amount, item.unit)}
                     </span>

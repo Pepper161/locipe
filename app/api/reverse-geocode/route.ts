@@ -20,14 +20,20 @@ export async function GET(request: Request) {
     nominatimUrl.searchParams.set('zoom', '14')
     nominatimUrl.searchParams.set('addressdetails', '1')
 
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 5000)
+
     const response = await fetch(nominatimUrl, {
       headers: {
         'User-Agent': 'Locipe/1.0 (location lookup)',
       },
+      signal: controller.signal,
       next: {
         revalidate: 300,
       },
     })
+
+    clearTimeout(timeoutId)
 
     if (!response.ok) {
       return NextResponse.json(
@@ -55,6 +61,14 @@ export async function GET(request: Request) {
     })
   } catch (error) {
     console.error('[reverse-geocode] error', error)
+
+    // タイムアウトやネットワークエラーの場合は、デフォルト値を返す
+    if (error instanceof Error && (error.name === 'AbortError' || error.message.includes('fetch failed'))) {
+      return NextResponse.json({
+        displayName: '現在地',
+      })
+    }
+
     return NextResponse.json(
       { error: '地名の取得中にエラーが発生しました' },
       { status: 500 }
