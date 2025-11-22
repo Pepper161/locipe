@@ -30,6 +30,8 @@ model Recipe {
 
   // 多対多: レシピに紐づく「レシピ中の材料」
   recipeIngredients RecipeIngredient[]
+  // レシピについたレビュー
+  reviews   Review[]
 
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
@@ -80,4 +82,20 @@ model RecipeIngredient {
 
   // レシピID＋材料IDの複合主キー
   @@id([recipeId, ingredientId])
+}
+
+/// レシピに対するレビュー/コメント
+model Review {
+  id        Int      @id @default(autoincrement())
+  recipeId  Int
+  author    String   @default("名無し")
+  body      String
+  rating    Int?     // 星評価（任意、1-5想定）
+
+  recipe    Recipe   @relation(fields: [recipeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([recipeId])
 }
