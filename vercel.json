@@ -1,5 +1,5 @@
 {
   "installCommand": "npm install --ignore-scripts",
-  "buildCommand": "npx prisma generate && npm run build",
+  "buildCommand": "PRISMA_CLI_QUERY_ENGINE_TYPE=library npx prisma generate && npm run build",
   "framework": "nextjs"
 }
