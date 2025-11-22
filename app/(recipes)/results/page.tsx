@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 
 type ResultsPageProps = {
-  searchParams?: Record<string, string | string[] | undefined>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 function parseSearchParam(value?: string | string[]): string[] {
@@ -24,7 +24,7 @@ function parseSearchParam(value?: string | string[]): string[] {
     )
 }
 
-function collectQueryTerms(params: ResultsPageProps['searchParams']): string[] {
+function collectQueryTerms(params?: Record<string, string | string[] | undefined>): string[] {
   const terms = new Set<string>()
   if (!params) {
     return []
@@ -47,7 +47,8 @@ function renderSpiceIcons(level: number) {
 }
 
 export default async function ResultsPage({ searchParams }: ResultsPageProps) {
-  const candidateTerms = collectQueryTerms(searchParams)
+  const resolvedSearchParams = searchParams ? await searchParams : undefined
+  const candidateTerms = collectQueryTerms(resolvedSearchParams)
   const hasQuery = candidateTerms.length > 0
 
   const { recipes, ingredients } = hasQuery
