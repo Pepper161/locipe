@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Users } from 'lucide-react'
+import { ArrowLeft, Loader2, Users, Plus, Minus } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 import type { RecipeWithIngredients } from '@/lib/types'
 
@@ -18,7 +18,7 @@ export default function RecipeDetailPage() {
   const router = useRouter()
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [selectedServings, setSelectedServings] = useState(1)
+  const [servingMultiplier, setServingMultiplier] = useState(1)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -57,15 +57,14 @@ export default function RecipeDetailPage() {
     return null
   }
 
-  const baseServings = recipe.baseServings || 1
-  const adjustedServings = selectedServings
+  const adjustedServings = recipe.baseServings * servingMultiplier
 
   const adjustAmount = (amount?: number | null, unit?: string | null) => {
     if (amount == null) {
       return unit ? unit : '適量'
     }
 
-    const scaled = (amount * selectedServings) / baseServings
+    const scaled = amount * servingMultiplier
     const value = Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(2))
     return `${value}${unit ?? ''}`
   }
@@ -139,22 +138,32 @@ export default function RecipeDetailPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>材料</CardTitle>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="gap-1">
-                    <Users className="h-3 w-3" />
+                <div className="flex items-center gap-3">
+                  <Badge variant="outline" className="gap-1 text-base px-3 py-1">
+                    <Users className="h-4 w-4" />
                     {adjustedServings}人前
                   </Badge>
-                  <div className="flex gap-1">
-                    {[1, 2, 3].map((multiplier) => (
-                      <Button
-                        key={multiplier}
-                        variant={selectedServings === multiplier ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => setSelectedServings(multiplier)}
-                      >
-                        {multiplier}
-                      </Button>
-                    ))}
+                  <div className="flex items-center gap-2 border rounded-lg p-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setServingMultiplier(Math.max(1, servingMultiplier - 1))}
+                      disabled={servingMultiplier <= 1}
+                      className="h-8 w-8 p-0"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                    <span className="text-lg font-semibold min-w-[2rem] text-center">
+                      {servingMultiplier}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setServingMultiplier(servingMultiplier + 1)}
+                      className="h-8 w-8 p-0"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
                   </div>
                 </div>
               </div>
