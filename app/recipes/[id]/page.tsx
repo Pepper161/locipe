@@ -390,7 +390,7 @@ export default function RecipeDetailPage() {
             </div>
             <div className="px-6 py-5">
               <ol className="space-y-5">
-                {instructionSteps.map((step, index) => (
+                {instructionSteps.map((step: string, index: number) => (
                   <li key={step} className="flex gap-4">
                     <div className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: '#F5EFE6', color: '#E87722' }}>
                       {index + 1}
