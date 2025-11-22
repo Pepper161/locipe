@@ -1,13 +1,88 @@
-import { GoogleGenerativeAI } from '@google/generative-ai'
 import { NextRequest, NextResponse } from 'next/server'
+import type { Ingredient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { normalizeIngredientTerms } from '@/lib/ingredients'
+import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY || '')
+export const runtime = 'nodejs'
+
+const apiKey = process.env.GOOGLE_GEMINI_API_KEY
+
+function buildCandidateSet(payload: GeminiIngredientResponse) {
+  const rawCandidates: string[] = []
+  const push = (value?: string) => {
+    if (!value) return
+    rawCandidates.push(value)
+  }
+
+  push(payload.ingredientName)
+  push(payload.ingredientNameJa)
+  payload.alternatives?.forEach((alt) => push(alt))
+
+  const normalized = normalizeIngredientTerms(rawCandidates)
+  return new Set(normalized)
+}
+
+async function findIngredientAndRecipes(
+  candidates: Set<string>
+): Promise<{ ingredient: Ingredient | null; recipes: RecipeWithIngredients[] }> {
+  if (candidates.size === 0) {
+    return { ingredient: null, recipes: [] }
+  }
+
+  const ingredients = await prisma.ingredient.findMany()
+  const matched = ingredients.find((item) => {
+    const normalizedName = item.name.trim().toLowerCase()
+    if (candidates.has(normalizedName)) return true
+    return item.aliases.some((alias) => candidates.has(alias.trim().toLowerCase()))
+  })
+
+  if (!matched) {
+    return { ingredient: null, recipes: [] }
+  }
+
+  const recipes = await prisma.recipe.findMany({
+    where: {
+      recipeIngredients: {
+        some: {
+          ingredientId: matched.id,
+        },
+      },
+    },
+    include: {
+      recipeIngredients: {
+        include: {
+          ingredient: {
+            select: {
+              id: true,
+              name: true,
+              aliases: true,
+              imageUrl: true,
+            },
+          },
+        },
+      },
+    },
+    take: 4,
+  })
+
+  return { ingredient: matched, recipes }
+}
 
 export async function POST(request: NextRequest) {
   try {
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'Gemini APIキーが設定されていません' },
+        { status: 500 }
+      )
+    }
+
     const formData = await request.formData()
-    const image = formData.get('image') as File
+    const image = formData.get('image') as File | null
     const hints = formData.get('hints') as string | null
+    const latitude = formData.get('latitude') as string | null
+    const longitude = formData.get('longitude') as string | null
 
     if (!image) {
       return NextResponse.json(
@@ -16,30 +91,51 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // 画像をBase64に変換
     const bytes = await image.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    const base64Image = buffer.toString('base64')
+    const base64Image = Buffer.from(bytes).toString('base64')
 
-    // Gemini Proモデルを使用
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    const { GoogleGenerativeAI } = await import('@google/generative-ai')
+    const genAI = new GoogleGenerativeAI(apiKey)
+    // Gemini 2.5 Flash - fast and intelligent, best price-performance
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
+    const locationHint =
+      latitude && longitude
+        ? `User location: Latitude ${latitude}, Longitude ${longitude}. Use this to infer regional ingredients common in this area.`
+        : 'No location data provided.'
 
-    const prompt = `この画像に写っている食材を特定してください。
-${hints ? `\nユーザーからのヒント: ${hints}` : ''}
+    const prompt = `You are an expert food ingredient identifier specializing in Southeast Asian and Malaysian ingredients.
 
-以下のJSON形式で回答してください：
+Task: Identify the PRIMARY ingredient shown in this image.
+
+${hints ? `User hints: ${hints}` : 'No additional user hints provided.'}
+${locationHint}
+
+Instructions:
+1. Focus on the MAIN ingredient in the image (ignore background items or multiple ingredients)
+2. Provide the most commonly used English name in lowercase
+3. Include ALL possible alternative names, especially:
+   - Local/regional names (e.g., "kangkung", "bendi")
+   - English variants (e.g., "lady's finger", "okra")
+   - Plural/singular forms (e.g., "lady's fingers" and "lady's finger")
+   - Common misspellings or alternative spellings
+   - Japanese katakana names
+4. Confidence should be 0.8+ only if you're very certain
+5. Description should focus on visual characteristics (color, shape, texture)
+
+Output ONLY valid JSON in this exact format:
 {
-  "ingredientName": "食材の英語名（小文字、スペース区切り）",
-  "ingredientNameJa": "食材の日本語名",
-  "confidence": 0.0〜1.0の信頼度,
-  "alternatives": ["代替候補1", "代替候補2"],
-  "description": "この食材の簡単な説明（日本語）"
+  "ingredientName": "primary english name in lowercase",
+  "ingredientNameJa": "日本語名",
+  "confidence": 0.95,
+  "alternatives": ["alternative1", "alternative2", "alternative3", "カタカナ名"],
+  "description": "Visual description in Japanese (30-50 characters)"
 }
 
-注意事項：
-- ingredientNameは必ず英語の一般的な呼び名にしてください
-- alternativesには別名や類似食材を含めてください（例：okraとlady's finger）
-- 複数の食材が写っている場合は、最も目立つものを選んでください`
+CRITICAL:
+- Output ONLY the JSON object, no other text
+- Include at least 3-5 alternatives for better matching
+- All English names must be lowercase
+- alternatives array must include both singular/plural forms if applicable`
 
     const result = await model.generateContent([
       {
@@ -54,13 +150,29 @@ ${hints ? `\nユーザーからのヒント: ${hints}` : ''}
     const response = await result.response
     const text = response.text()
 
-    // JSONを抽出（マークダウンコードブロックを除去）
-    const jsonMatch = text.match(/```json\n?([\s\S]*?)\n?```/) || text.match(/\{[\s\S]*\}/)
+    const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/\{[\s\S]*\}/)
     const jsonText = jsonMatch ? (jsonMatch[1] || jsonMatch[0]) : text
 
-    const ingredientData = JSON.parse(jsonText)
+    let ingredientData: GeminiIngredientResponse
+    try {
+      ingredientData = JSON.parse(jsonText)
+    } catch (parseError) {
+      console.error('Gemini response parse error:', parseError, text)
+      return NextResponse.json(
+        { error: 'AIレスポンスの解析に失敗しました。もう一度お試しください。' },
+        { status: 502 }
+      )
+    }
 
-    return NextResponse.json(ingredientData)
+    const candidates = buildCandidateSet(ingredientData)
+    const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
+
+    return NextResponse.json({
+      ingredientName: ingredient?.name ?? ingredientData.ingredientName,
+      ingredient,
+      gemini: ingredientData,
+      recipes,
+    })
   } catch (error) {
     console.error('Gemini API error:', error)
     return NextResponse.json(

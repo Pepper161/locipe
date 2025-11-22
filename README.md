@@ -32,7 +32,7 @@ cp .env.example .env
 ```
 
 設定が必要な環境変数：
-- `DATABASE_URL`: PostgreSQLの接続URL
+- `locipe_POSTGRES_URL_NON_POOLING`: Prismaマイグレーション用のPostgreSQL接続URL（Direct connection/5432）
 - `GOOGLE_GEMINI_API_KEY`: Gemini APIキー（[こちら](https://makersuite.google.com/app/apikey)から取得）
 
 ### 3. データベースのセットアップ
@@ -41,7 +41,10 @@ cp .env.example .env
 # Prismaマイグレーションを実行
 npx prisma migrate dev --name init
 
-# Prisma Clientを生成
+# サンプルデータを投入
+npm run db:seed
+
+# Prisma Clientを生成（必要に応じて）
 npx prisma generate
 ```
 
@@ -59,7 +62,7 @@ npm run dev
 locipe/
 ├── app/                    # Next.js App Router
 │   ├── api/               # API Routes
-│   │   ├── gemini/       # Gemini API連携
+│   │   ├── identify-ingredient/ # 食材識別API（Gemini利用）
 │   │   ├── ingredients/  # 食材関連API
 │   │   └── recipes/      # レシピ関連API
 │   └── ...

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+
+import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
-    const ingredientName = searchParams.get('ingredient')
+    const ingredientName = searchParams.get('ingredient')?.trim()
 
     if (!ingredientName) {
       return NextResponse.json(
@@ -13,47 +14,14 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // 食材名（複数の呼び名）で検索
-    const ingredients = await prisma.ingredient.findMany({
-      where: {
-        names: {
-          hasSome: [ingredientName.toLowerCase()],
-        },
-      },
-      include: {
-        recipes: {
-          include: {
-            recipe: {
-              include: {
-                ingredients: {
-                  include: {
-                    ingredient: true,
-                  },
-                },
-                steps: {
-                  orderBy: {
-                    stepNumber: 'asc',
-                  },
-                },
-              },
-            },
-          },
-          take: 4, // 最大4つのレシピを返す
-        },
-      },
-    })
+    const { recipes } = await findRecipesByIngredientTerms([ingredientName])
 
-    if (ingredients.length === 0) {
+    if (recipes.length === 0) {
       return NextResponse.json({
         recipes: [],
         message: 'この食材を使ったレシピが見つかりませんでした',
       })
     }
-
-    // レシピを抽出
-    const recipes = ingredients
-      .flatMap((ing) => ing.recipes.map((r) => r.recipe))
-      .slice(0, 4)
 
     return NextResponse.json({ recipes })
   } catch (error) {

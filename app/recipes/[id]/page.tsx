@@ -4,33 +4,14 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Clock, Users } from 'lucide-react'
+import { ArrowLeft, Loader2, Users, Plus, Minus } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
+import type { RecipeWithIngredients } from '@/lib/types'
+import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 
-interface RecipeDetail {
-  id: string
-  name: string
-  nameJa: string
-  description: string | null
-  imageUrl: string | null
-  servings: number
-  cookTime: number | null
-  ingredients: {
-    amount: string
-    notes: string | null
-    ingredient: {
-      names: string[]
-    }
-  }[]
-  steps: {
-    stepNumber: number
-    description: string
-    imageUrl: string | null
-  }[]
-}
+type RecipeDetail = RecipeWithIngredients
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -38,6 +19,9 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [servingMultiplier, setServingMultiplier] = useState(1)
+  const [selectedIngredient, setSelectedIngredient] =
+    useState<RecipeDetail['recipeIngredients'][number]['ingredient'] | null>(null)
+  const [isIngredientDialogOpen, setIsIngredientDialogOpen] = useState(false)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -76,53 +60,68 @@ export default function RecipeDetailPage() {
     return null
   }
 
-  const adjustedServings = recipe.servings * servingMultiplier
+  const adjustedServings = recipe.baseServings * servingMultiplier
 
-  // 分量を調整する簡単な関数（数値部分を倍にする）
-  const adjustAmount = (amount: string): string => {
-    if (servingMultiplier === 1) return amount
-
-    const match = amount.match(/^([\d.]+)(.*)/)
-    if (match) {
-      const number = parseFloat(match[1])
-      const unit = match[2]
-      return `${number * servingMultiplier}${unit}`
+  const adjustAmount = (amount?: number | null, unit?: string | null) => {
+    if (amount == null) {
+      return unit ? unit : '適量'
     }
-    return amount
+
+    const scaled = amount * servingMultiplier
+    const value = Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(2))
+    return `${value}${unit ?? ''}`
+  }
+
+  const instructionSteps = recipe.instructions
+    .split('\n')
+    .map((step) => step.trim())
+    .filter(Boolean)
+
+  const handleIngredientClick = (
+    ingredient: RecipeDetail['recipeIngredients'][number]['ingredient']
+  ) => {
+    setSelectedIngredient(ingredient)
+    setIsIngredientDialogOpen(true)
+  }
+
+  const handleCloseIngredientDialog = () => {
+    setIsIngredientDialogOpen(false)
+    setSelectedIngredient(null)
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
 
-      <header className="border-b bg-white sticky top-0 z-10">
+      <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
         <div className="max-w-6xl mx-auto px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-3">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
               width={36}
               height={36}
+              className="rounded-lg"
             />
-            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>Locipe</h1>
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
+              Locipe
+            </h1>
           </Link>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-10">
         <div className="space-y-8">
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/recipes">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              レシピ一覧に戻る
-            </Link>
+          <Button variant="ghost" size="sm" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            検索結果に戻る
           </Button>
 
           {recipe.imageUrl && (
             <div className="relative w-full h-80 rounded-lg overflow-hidden bg-gray-100">
               <Image
                 src={recipe.imageUrl}
-                alt={recipe.nameJa}
+                alt={recipe.name}
                 fill
                 className="object-cover"
               />
@@ -132,17 +131,16 @@ export default function RecipeDetailPage() {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-4xl font-bold mb-2">{recipe.nameJa}</h1>
-                <p className="text-lg text-muted-foreground">{recipe.name}</p>
-              </div>
-              <div className="flex gap-2">
-                {recipe.cookTime && (
-                  <Badge variant="secondary" className="text-base py-2 px-3">
-                    <Clock className="h-4 w-4 mr-1" />
-                    {recipe.cookTime}分
-                  </Badge>
+                <h1 className="text-4xl font-bold mb-2">{recipe.name}</h1>
+                {recipe.region && (
+                  <p className="text-lg text-muted-foreground">
+                    地域: {recipe.region}
+                  </p>
                 )}
               </div>
+              <Badge variant="secondary" className="text-base py-2 px-3">
+                辛さ 🌶 {recipe.spiceLevel}
+              </Badge>
             </div>
 
             {recipe.description && (
@@ -150,88 +148,108 @@ export default function RecipeDetailPage() {
             )}
           </div>
 
-          <Card>
-            <CardHeader>
+          <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>
+            <div className="px-6 py-5 border-b" style={{ borderColor: '#F0F0F0' }}>
               <div className="flex items-center justify-between">
-                <CardTitle>材料</CardTitle>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="gap-1">
-                    <Users className="h-3 w-3" />
+                <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>材料</h3>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 text-sm" style={{ color: '#666' }}>
+                    <Users className="h-4 w-4" />
                     {adjustedServings}人前
-                  </Badge>
-                  <div className="flex gap-1">
-                    {[1, 2, 3].map((multiplier) => (
-                      <Button
-                        key={multiplier}
-                        variant={servingMultiplier === multiplier ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => setServingMultiplier(multiplier)}
-                      >
-                        {multiplier}
-                      </Button>
-                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg p-1" style={{ backgroundColor: '#F5EFE6' }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setServingMultiplier(Math.max(1, servingMultiplier - 1))}
+                      disabled={servingMultiplier <= 1}
+                      className="h-7 w-7 p-0 hover:bg-transparent"
+                    >
+                      <Minus className="h-4 w-4" style={{ color: '#666' }} />
+                    </Button>
+                    <span className="text-base font-semibold min-w-[2rem] text-center" style={{ color: '#2C2C2C' }}>
+                      {servingMultiplier}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setServingMultiplier(servingMultiplier + 1)}
+                      className="h-7 w-7 p-0 hover:bg-transparent"
+                    >
+                      <Plus className="h-4 w-4" style={{ color: '#666' }} />
+                    </Button>
                   </div>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent>
+            </div>
+            <div className="px-6 py-5">
               <ul className="space-y-3">
-                {recipe.ingredients.map((item, index) => (
-                  <li key={index} className="flex justify-between items-start border-b pb-2 last:border-0">
-                    <span className="font-medium capitalize">
-                      {item.ingredient.names[0]}
-                      {item.notes && (
-                        <span className="text-sm text-muted-foreground ml-2">
-                          ({item.notes})
+                {recipe.recipeIngredients.map((item, index) => (
+                  <li
+                    key={index}
+                    className="flex justify-between items-start py-2 border-b last:border-0"
+                    style={{ borderColor: '#F0F0F0' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleIngredientClick(item.ingredient)}
+                      className="text-left font-medium capitalize hover:text-orange-600 transition-colors"
+                      style={{ color: '#2C2C2C' }}
+                    >
+                      {item.ingredient.name}
+                      {item.note && (
+                        <span className="text-sm ml-2" style={{ color: '#999' }}>
+                          ({item.note})
                         </span>
                       )}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {adjustAmount(item.amount)}
+                    </button>
+                    <span style={{ color: '#666' }}>
+                      {adjustAmount(item.amount, item.unit)}
                     </span>
                   </li>
                 ))}
               </ul>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>作り方</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ol className="space-y-6">
-                {recipe.steps.map((step) => (
-                  <li key={step.stepNumber} className="flex gap-4">
-                    <div className="flex-shrink-0 w-8 h-8 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center font-bold">
-                      {step.stepNumber}
+          <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFF' }}>
+            <div className="px-6 py-5 border-b" style={{ borderColor: '#F0F0F0' }}>
+              <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>作り方</h3>
+            </div>
+            <div className="px-6 py-5">
+              <ol className="space-y-5">
+                {instructionSteps.map((step, index) => (
+                  <li key={step} className="flex gap-4">
+                    <div className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: '#F5EFE6', color: '#E87722' }}>
+                      {index + 1}
                     </div>
                     <div className="flex-1 space-y-2">
-                      <p className="text-base leading-relaxed">{step.description}</p>
-                      {step.imageUrl && (
-                        <div className="relative w-full h-48 rounded-lg overflow-hidden bg-gray-100">
-                          <Image
-                            src={step.imageUrl}
-                            alt={`手順${step.stepNumber}`}
-                            fill
-                            className="object-cover"
-                          />
-                        </div>
-                      )}
+                      <p className="text-base leading-relaxed" style={{ color: '#2C2C2C' }}>{step}</p>
                     </div>
                   </li>
                 ))}
               </ol>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <div className="flex justify-center">
-            <Button size="lg" asChild>
+          <div className="flex justify-center pt-4">
+            <Button
+              size="lg"
+              asChild
+              className="rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
               <Link href="/">別の食材を探す</Link>
             </Button>
           </div>
         </div>
       </main>
+
+      <IngredientDetailDialog
+        ingredient={selectedIngredient}
+        open={isIngredientDialogOpen}
+        onClose={handleCloseIngredientDialog}
+      />
     </div>
   )
 }

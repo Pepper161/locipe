@@ -1,11 +1,10 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
 import { Upload, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 
 interface ImageUploadProps {
   onImageSelect: (file: File, hints?: string) => void
@@ -32,10 +31,10 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'image/*': ['.png', '.jpg', '.jpeg', '.webp']
+      'image/*': ['.png', '.jpg', '.jpeg', '.webp'],
     },
     maxFiles: 1,
-    disabled: isLoading
+    disabled: isLoading,
   })
 
   const handleSubmit = () => {
@@ -51,64 +50,81 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   }
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-4">
       {!preview ? (
         <div
           {...getRootProps()}
-          className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
-            isDragActive
-              ? 'border-gray-400 bg-gray-50'
-              : 'border-gray-300 hover:border-gray-400'
+          className={`rounded-2xl p-16 text-center cursor-pointer transition-all ${
+            isDragActive ? 'scale-[0.98]' : ''
           } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          style={{
+            backgroundColor: '#F5EFE6',
+            border: 'none'
+          }}
         >
           <input {...getInputProps()} />
-          <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-          <p className="text-lg font-medium text-gray-900 mb-1">
-            {isDragActive ? '画像をドロップしてください' : '食材の写真をアップロード'}
-          </p>
-          <p className="text-sm text-gray-500">
-            クリックして選択、またはドラッグ＆ドロップ
-          </p>
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
+              <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
+            </div>
+            <p className="text-base font-medium" style={{ color: '#E87722' }}>
+              食材を撮影
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="relative border rounded-lg overflow-hidden">
-            <img
-              src={preview}
-              alt="アップロード画像"
-              className="w-full h-auto max-h-[400px] object-contain bg-gray-50"
-            />
+        <div className="space-y-4">
+          <div className="relative overflow-hidden rounded-2xl" style={{ backgroundColor: '#FFF' }}>
+            <div className="relative w-full h-[280px]">
+              <Image
+                src={preview}
+                alt="アップロード画像"
+                fill
+                sizes="(max-width: 768px) 100vw, 640px"
+                className="object-cover"
+                unoptimized
+              />
+            </div>
             {!isLoading && (
-              <button
-                className="absolute top-3 right-3 bg-white rounded-full p-2 shadow hover:bg-gray-100 transition-colors"
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute top-2 right-2 bg-white/90 rounded-full shadow-sm hover:bg-white"
                 onClick={handleReset}
               >
-                <X className="h-4 w-4 text-gray-700" />
-              </button>
+                <X className="h-4 w-4" style={{ color: '#666' }} />
+              </Button>
             )}
           </div>
 
-          <div className="space-y-2">
-            <label htmlFor="hints" className="text-sm font-medium text-gray-900">
-              補足情報（任意）
-            </label>
-            <Input
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="hints" className="text-base font-semibold block mb-1" style={{ color: '#2C2C2C' }}>
+                食材の特徴（任意）
+              </label>
+              <p className="text-xs" style={{ color: '#999' }}>
+                色や形、質感などの特徴を入力すると識別精度が上がります
+              </p>
+            </div>
+            <textarea
               id="hints"
-              placeholder="例：細長くて緑色、ネバネバしている"
+              placeholder="例：細長くて緑色、ネバネバした食感がある"
               value={hints}
               onChange={(e) => setHints(e.target.value)}
               disabled={isLoading}
-              className="h-11 rounded-lg"
+              rows={3}
+              className="w-full px-4 py-3 rounded-xl border-none resize-none focus:outline-none focus:ring-2 focus:ring-orange-300"
+              style={{ backgroundColor: '#F5EFE6' }}
             />
           </div>
 
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !selectedFile}
-            className="w-full h-12 text-base font-semibold rounded-lg transition-all"
+            className="w-full h-12 text-base font-medium rounded-xl transition-all shadow-sm"
             style={{
-              backgroundColor: isLoading || !selectedFile ? undefined : '#E87722',
-              color: 'white'
+              backgroundColor: isLoading || !selectedFile ? '#CCC' : '#E87722',
+              color: 'white',
             }}
           >
             {isLoading ? (
@@ -117,7 +133,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
                 食材を識別中...
               </>
             ) : (
-              '食材を識別する'
+              '料理を提案する'
             )}
           </Button>
         </div>

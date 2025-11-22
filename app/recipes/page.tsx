@@ -4,24 +4,22 @@ import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Loader2, Clock } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
-interface Recipe {
-  id: string
+interface RecipeSummary {
+  id: number
   name: string
-  nameJa: string
   description: string | null
   imageUrl: string | null
-  servings: number
-  cookTime: number | null
-  ingredients: {
-    amount: string
+  baseServings: number
+  spiceLevel: number
+  region: string | null
+  recipeIngredients: {
     ingredient: {
-      names: string[]
+      name: string
+      aliases: string[]
     }
   }[]
 }
@@ -31,7 +29,7 @@ function RecipesContent() {
   const router = useRouter()
   const ingredient = searchParams.get('ingredient')
 
-  const [recipes, setRecipes] = useState<Recipe[]>([])
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -92,7 +90,7 @@ function RecipesContent() {
       </div>
 
       {recipes.length === 0 ? (
-        <div className="border rounded-lg p-12 text-center">
+        <div className="border rounded-lg p-12 text-center bg-white">
           <p className="text-lg text-gray-600 mb-6">
             この食材を使ったレシピはまだ登録されていません
           </p>
@@ -109,7 +107,7 @@ function RecipesContent() {
                   <div className="relative w-full h-48 bg-gray-100">
                     <Image
                       src={recipe.imageUrl}
-                      alt={recipe.nameJa}
+                      alt={recipe.name}
                       fill
                       className="object-cover"
                     />
@@ -117,13 +115,10 @@ function RecipesContent() {
                 )}
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2 mb-2">
-                    <h3 className="font-bold text-lg text-gray-900">{recipe.nameJa}</h3>
-                    {recipe.cookTime && (
-                      <span className="text-sm text-gray-500 shrink-0 flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        {recipe.cookTime}分
-                      </span>
-                    )}
+                    <h3 className="font-bold text-lg text-gray-900">{recipe.name}</h3>
+                    <span className="text-sm text-gray-500 shrink-0">
+                      辛さ 🌶 {recipe.spiceLevel}
+                    </span>
                   </div>
                   {recipe.description && (
                     <p className="text-sm text-gray-600 line-clamp-2 mb-3">
@@ -131,9 +126,15 @@ function RecipesContent() {
                     </p>
                   )}
                   <div className="flex items-center gap-2 text-sm text-gray-500">
-                    <span>{recipe.servings}人前</span>
+                    <span>{recipe.baseServings}人前</span>
                     <span>•</span>
-                    <span>材料{recipe.ingredients.length}種類</span>
+                    <span>{recipe.recipeIngredients.length}種類の材料</span>
+                    {recipe.region && (
+                      <>
+                        <span>•</span>
+                        <span>{recipe.region}の料理</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -147,17 +148,18 @@ function RecipesContent() {
 
 export default function RecipesPage() {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
 
-      <header className="bg-white border-b sticky top-0 z-10">
+      <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
         <div className="max-w-6xl mx-auto px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-3">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
               width={36}
               height={36}
+              className="rounded-lg"
             />
             <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
               Locipe

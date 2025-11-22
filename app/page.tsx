@@ -3,11 +3,15 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
+import { MapPin } from 'lucide-react'
 import { ImageUpload } from '@/components/image-upload'
+import { Button } from '@/components/ui/button'
 import toast, { Toaster } from 'react-hot-toast'
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState(false)
+  const [isLocating, setIsLocating] = useState(false)
+  const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null)
   const router = useRouter()
 
   const handleImageSelect = async (file: File, hints?: string) => {
@@ -18,6 +22,10 @@ export default function Home() {
       formData.append('image', file)
       if (hints) {
         formData.append('hints', hints)
+      }
+      if (location) {
+        formData.append('latitude', String(location.latitude))
+        formData.append('longitude', String(location.longitude))
       }
 
       const response = await fetch('/api/identify-ingredient', {
@@ -31,10 +39,45 @@ export default function Home() {
 
       const data = await response.json()
 
-      toast.success(`${data.ingredientNameJa}を識別しました！`)
+      const matchedIngredient =
+        data?.ingredient?.name ??
+        data?.ingredientName ??
+        data?.gemini?.ingredientName ??
+        data?.gemini?.alternatives?.[0]
 
-      // レシピ提案ページに遷移
-      router.push(`/recipes?ingredient=${encodeURIComponent(data.ingredientName)}`)
+      if (!matchedIngredient) {
+        toast.error('食材の識別結果を読み取れませんでした')
+        return
+      }
+
+      const displayName =
+        data?.ingredient?.name ??
+        data?.gemini?.ingredientNameJa ??
+        matchedIngredient
+
+      toast.success(`${displayName}を識別しました！`)
+
+      const recipes = data?.recipes ?? []
+      if (recipes.length === 0) {
+        toast.error('この食材に対応するレシピは見つかりませんでした')
+      }
+
+      const searchParams = new URLSearchParams()
+      if (matchedIngredient) {
+        searchParams.set('ingredient', matchedIngredient)
+      }
+
+      const alternatives = data?.gemini?.alternatives ?? []
+      const candidates = [matchedIngredient, ...alternatives].filter(Boolean)
+      if (candidates.length > 0) {
+        searchParams.set('candidates', candidates.join(','))
+      }
+
+      router.push(
+        searchParams.toString()
+          ? `/results?${searchParams.toString()}`
+          : '/results'
+      )
     } catch (error) {
       console.error('Error:', error)
       toast.error('エラーが発生しました。もう一度お試しください。')
@@ -43,78 +86,79 @@ export default function Home() {
     }
   }
 
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error('このブラウザでは位置情報を取得できません')
+      return
+    }
+    setIsLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocation({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        })
+        toast.success('現在地をヒントとして利用します')
+        setIsLocating(false)
+      },
+      () => {
+        toast.error('位置情報の取得に失敗しました')
+        setIsLocating(false)
+      }
+    )
+  }
+
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <Toaster position="top-center" />
 
-      <header className="bg-white border-b sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4">
-          <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
+        <div className="container mx-auto px-6 py-4">
+          <div className="flex items-center justify-center gap-3">
             <Image
               src="/logo-icon-only.png"
               alt="Locipe"
               width={36}
               height={36}
+              className="rounded-lg"
             />
-            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
-              Locipe
-            </h1>
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>Locipe</h1>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-12">
-        <div className="space-y-10">
-          <div className="text-center space-y-3">
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900">
-              食材の写真から、ローカルレシピを発見
+      <main className="container mx-auto px-6 py-10">
+        <div className="max-w-2xl mx-auto space-y-8">
+          <div className="text-center space-y-4">
+            <h2 className="text-3xl md:text-4xl font-bold" style={{ color: '#2C2C2C' }}>
+              見慣れない食材から
+              <br />
+              <span style={{ color: '#E87722' }}>ローカルレシピ</span>を発見
             </h2>
-            <p className="text-base text-gray-600 max-w-2xl mx-auto">
-              見慣れない食材でも大丈夫。写真を撮るだけで、その土地の伝統的な料理レシピを提案します
+            <p className="text-base md:text-lg" style={{ color: '#666' }}>
+              食材の写真を撮るだけで、その土地の伝統的な料理レシピを提案します
             </p>
           </div>
 
-          <div className="bg-white border rounded-lg p-10 md:p-14">
-            <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
-          </div>
+          <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
 
-          <div className="border-t pt-10">
-            <h3 className="text-xl font-bold text-gray-900 mb-6">使い方</h3>
-            <div className="space-y-6">
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
-                  <span className="text-white font-bold">1</span>
-                </div>
-                <div>
-                  <h4 className="font-bold text-lg text-gray-900 mb-1">写真をアップロード</h4>
-                  <p className="text-gray-600">見慣れない食材の写真を撮影またはアップロード</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
-                  <span className="text-white font-bold">2</span>
-                </div>
-                <div>
-                  <h4 className="font-bold text-lg text-gray-900 mb-1">AIが食材を識別</h4>
-                  <p className="text-gray-600">食材を自動的に特定。必要に応じて補足情報を追加できます</p>
-                  <div className="mt-2 text-sm text-gray-500">
-                    <span className="font-medium">補足情報の例：</span>
-                    「赤くて丸い果物」「細長くて緑色の野菜」「茶色くて硬い殻」
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E87722' }}>
-                  <span className="text-white font-bold">3</span>
-                </div>
-                <div>
-                  <h4 className="font-bold text-lg text-gray-900 mb-1">レシピを提案</h4>
-                  <p className="text-gray-600">その食材を使ったローカル料理のレシピを表示</p>
-                </div>
-              </div>
-            </div>
+          <div className="text-center space-y-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleUseLocation}
+              disabled={isLocating}
+              className="inline-flex items-center gap-2 text-sm"
+              style={{ color: '#666' }}
+            >
+              <MapPin className="h-4 w-4" />
+              {isLocating ? '位置情報を取得中...' : '現在地をヒントに使う'}
+            </Button>
+            {location && (
+              <p className="text-xs" style={{ color: '#999' }}>
+                📍 位置情報を利用します
+              </p>
+            )}
           </div>
         </div>
       </main>

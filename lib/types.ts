@@ -1,19 +1,31 @@
-import { Recipe, Ingredient, RecipeIngredient, RecipeStep } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 
 // Gemini APIのレスポンス型
 export interface GeminiIngredientResponse {
   ingredientName: string
+  ingredientNameJa?: string
+  description?: string
   confidence: number
   alternatives?: string[]
 }
 
-// レシピと材料を含む完全な型
-export interface RecipeWithDetails extends Recipe {
-  ingredients: (RecipeIngredient & {
-    ingredient: Ingredient
-  })[]
-  steps: RecipeStep[]
-}
+// Prismaから材料込みで取得する際の型
+export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
+  include: {
+    recipeIngredients: {
+      include: {
+        ingredient: {
+          select: {
+            id: true
+            name: true
+            aliases: true
+            imageUrl: true
+          }
+        }
+      }
+    }
+  }
+}>
 
 // 画像アップロードのリクエスト型
 export interface ImageUploadRequest {
