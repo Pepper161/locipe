@@ -97,8 +97,8 @@ export async function POST(request: NextRequest) {
 
     const { GoogleGenerativeAI } = await import('@google/generative-ai')
     const genAI = new GoogleGenerativeAI(apiKey)
-    // Gemini 1.5 Flash (stable) を使用
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    // Gemini 2.5 Flash - fast and intelligent, best price-performance
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
     const locationHint =
       latitude && longitude
         ? `User location: Latitude ${latitude}, Longitude ${longitude}. Use this to infer regional ingredients common in this area.`
