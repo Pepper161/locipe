@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:seed": "ts-node prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "npx --yes prisma generate --no-engine"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
