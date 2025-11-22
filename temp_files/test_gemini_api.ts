@@ -27,9 +27,11 @@ async function testAPI() {
       console.log('✅ API is working with model:', modelName);
       console.log('Response:', text);
       return;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
       console.log('❌ Failed with', modelName);
-      console.log('Error:', error.message);
+      console.log('Error:', message);
     }
   }
 

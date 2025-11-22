@@ -62,7 +62,7 @@ npm run dev
 locipe/
 ├── app/                    # Next.js App Router
 │   ├── api/               # API Routes
-│   │   ├── gemini/       # Gemini API連携
+│   │   ├── identify-ingredient/ # 食材識別API（Gemini利用）
 │   │   ├── ingredients/  # 食材関連API
 │   │   └── recipes/      # レシピ関連API
 │   └── ...

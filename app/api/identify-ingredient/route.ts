@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Ingredient } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { normalizeIngredientTerms } from '@/lib/ingredients'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
 
 export const runtime = 'nodejs'
@@ -8,20 +9,18 @@ export const runtime = 'nodejs'
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 
 function buildCandidateSet(payload: GeminiIngredientResponse) {
-  const candidates = new Set<string>()
+  const rawCandidates: string[] = []
   const push = (value?: string) => {
     if (!value) return
-    const normalized = value.trim().toLowerCase()
-    if (normalized) {
-      candidates.add(normalized)
-    }
+    rawCandidates.push(value)
   }
 
   push(payload.ingredientName)
   push(payload.ingredientNameJa)
   payload.alternatives?.forEach((alt) => push(alt))
 
-  return candidates
+  const normalized = normalizeIngredientTerms(rawCandidates)
+  return new Set(normalized)
 }
 
 async function findIngredientAndRecipes(
