@@ -97,11 +97,9 @@ export default function RecipeDetailPage() {
 
       <main className="max-w-4xl mx-auto px-6 py-10">
         <div className="space-y-8">
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/recipes">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              レシピ一覧に戻る
-            </Link>
+          <Button variant="ghost" size="sm" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            検索結果に戻る
           </Button>
 
           {recipe.imageUrl && (
