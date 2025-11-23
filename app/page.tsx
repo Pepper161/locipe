@@ -56,6 +56,12 @@ export default function Home() {
         data?.ingredient?.name ??
         data?.gemini?.ingredientNameJa ??
         matchedIngredient
+      const geminiDescription = data?.gemini?.description
+      const geminiConfidence =
+        typeof data?.gemini?.confidence === 'number'
+          ? data.gemini.confidence
+          : undefined
+      const geminiJaName = data?.gemini?.ingredientNameJa
 
       toast.success(`${displayName}を識別しました！`)
 
@@ -67,6 +73,18 @@ export default function Home() {
       const searchParams = new URLSearchParams()
       if (matchedIngredient) {
         searchParams.set('ingredient', matchedIngredient)
+      }
+      if (geminiJaName) {
+        searchParams.set('ingredientJa', geminiJaName)
+      }
+      if (geminiDescription) {
+        searchParams.set('description', geminiDescription)
+      }
+      if (typeof geminiConfidence === 'number') {
+        searchParams.set('confidence', geminiConfidence.toString())
+      }
+      if (hints) {
+        searchParams.set('hints', hints)
       }
 
       const alternatives = data?.gemini?.alternatives ?? []
