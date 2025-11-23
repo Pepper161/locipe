@@ -1,9 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import pg from 'pg';
-
-const { Pool } = pg;
+import { Pool } from 'pg';
 
 // Parse connection string and add SSL configuration
 const connectionString = process.env.locipe_POSTGRES_URL_NON_POOLING;

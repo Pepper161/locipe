@@ -13,6 +13,7 @@ import toast, { Toaster } from 'react-hot-toast'
 import type { RecipeWithIngredients, NearbyStore } from '@/lib/types'
 
 type RecipeDetail = RecipeWithIngredients
+type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -87,7 +88,7 @@ export default function RecipeDetailPage() {
 
   const instructionSteps = recipe.instructions
     .split('\n')
-    .map((step) => step.trim())
+    .map((step: string) => step.trim())
     .filter(Boolean)
 
   const fetchNearbyStores = async (latitude: number, longitude: number) => {
@@ -256,7 +257,7 @@ export default function RecipeDetailPage() {
             </div>
             <div className="px-6 py-5">
               <ul className="space-y-3">
-                {recipe.recipeIngredients.map((item, index) => (
+                {recipe.recipeIngredients.map((item: RecipeIngredientItem, index: number) => (
                   <li key={index} className="flex justify-between items-start py-2 border-b last:border-0" style={{ borderColor: '#F0F0F0' }}>
                     <button
                       type="button"
@@ -389,7 +390,7 @@ export default function RecipeDetailPage() {
             </div>
             <div className="px-6 py-5">
               <ol className="space-y-5">
-                {instructionSteps.map((step, index) => (
+                {instructionSteps.map((step: string, index: number) => (
                   <li key={step} className="flex gap-4">
                     <div className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: '#F5EFE6', color: '#E87722' }}>
                       {index + 1}

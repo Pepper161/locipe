@@ -16,7 +16,9 @@ async function main() {
       select: { id: true, name: true, spiceLevel: true }
     })
     console.log(`\n🍽️  Sample Recipes:`)
-    recipes.forEach(r => console.log(`   ${r.id}. ${r.name} (spice level: ${r.spiceLevel})`))
+    recipes.forEach((r: { id: number; name: string; spiceLevel: number }) =>
+      console.log(`   ${r.id}. ${r.name} (spice level: ${r.spiceLevel})`)
+    )
   }
 
   if (ingredientCount > 0) {
@@ -25,7 +27,7 @@ async function main() {
       select: { name: true, aliases: true }
     })
     console.log(`\n🥬 Sample Ingredients:`)
-    ingredients.forEach(i => console.log(`   - ${i.name}`))
+    ingredients.forEach((i: { name: string }) => console.log(`   - ${i.name}`))
   }
 }
 
