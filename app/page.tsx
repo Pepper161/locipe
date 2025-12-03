@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { MapPin } from 'lucide-react'
 import { ImageUpload } from '@/components/image-upload'
 import { Button } from '@/components/ui/button'
+import { ClientErrorNotice } from '@/components/client-error-notice'
 import toast, { Toaster } from 'react-hot-toast'
 
 export default function Home() {
@@ -154,6 +155,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+      <ClientErrorNotice />
       <Toaster position="top-center" />
 
       <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
