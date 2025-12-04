@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Locipe - 見慣れない食材からローカルレシピを発見',
+  title: 'Locipe - Discover local recipes from unfamiliar ingredients',
   description:
-    '食材の写真を撮るだけで、その土地の伝統的な料理レシピを提案します。海外在住者のためのローカルフードガイド。',
+    'Snap a photo of any ingredient and get authentic local recipes. Locipe helps newcomers cook with confidence.',
 }
 
 export default function RootLayout({
@@ -12,11 +12,5 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  return (
-    <html lang="ja">
-      <body className="antialiased font-sans">
-        {children}
-      </body>
-    </html>
-  )
+  return children
 }

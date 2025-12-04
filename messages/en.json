@@ -1,0 +1,147 @@
+{
+  "common": {
+    "appName": "Locipe",
+    "ingredientFallback": "Ingredient",
+    "regionLabel": "{region} cuisine",
+    "findAnother": "Find another ingredient",
+    "imagePlaceholder": "Image coming soon"
+  },
+  "language": {
+    "label": "Language",
+    "en": "EN",
+    "ja": "日本語"
+  },
+  "home": {
+    "heroTitle": "Discover <highlight>Local Recipes</highlight><br/>from unfamiliar ingredients",
+    "heroSubtitle": "Snap a photo of any ingredient and get traditional local recipes instantly.",
+    "locationButtonIdle": "Use my location as a hint",
+    "locationButtonLoading": "Fetching location...",
+    "locationSummary": "📍 Using your location as a hint (Lat: {latitude} / Lng: {longitude})",
+    "locationChecking": "Checking nearby place names...",
+    "locationArea": "Estimated area: {area}",
+    "toasts": {
+      "identifyFailed": "Failed to identify the ingredient.",
+      "missingResult": "Unable to read the identification result.",
+      "identified": "{name} was identified!",
+      "noRecipes": "No recipes were found for this ingredient.",
+      "genericError": "An error occurred. Please try again.",
+      "reverseGeocodeFailed": "Could not retrieve nearby place names.",
+      "locationUnsupported": "This browser can't access your location.",
+      "locationEnabled": "Using your current location as a hint.",
+      "locationFailed": "Failed to get your location."
+    }
+  },
+  "imageUpload": {
+    "prompt": "Take a photo",
+    "hintsLabel": "Ingredient characteristics (optional)",
+    "hintsDescription": "Describe the color, shape, or texture to improve accuracy.",
+    "placeholder": "e.g. Long and green with a sticky texture",
+    "primaryButton": "Suggest recipes",
+    "loadingButton": "Identifying ingredient...",
+    "previewAlt": "Uploaded ingredient image",
+    "removeImage": "Remove image",
+    "photoHelper": "Tap to upload or drag & drop a single photo."
+  },
+  "results": {
+    "title": "Recipe ideas for {ingredient}",
+    "querySubtitle": "Showing up to four recommended recipes.",
+    "emptySubtitle": "Upload an ingredient photo on the home page to see suggestions.",
+    "detectedLabel": "Detected ingredient",
+    "identifiedName": "Identified name: {name}",
+    "confidenceLabel": "Gemini confidence",
+    "alternativesLabel": "Other possible names",
+    "userHintsLabel": "Hints you entered",
+    "noRecipes": "No recipes have been registered for this ingredient yet.",
+    "cta": "Find another ingredient"
+  },
+  "recipesList": {
+    "heading": "Recipes using {ingredient}",
+    "count": "{count} recipes found",
+    "none": "No recipes have been registered for this ingredient yet.",
+    "cta": "Find another ingredient",
+    "spice": "Spice 🌶 {level}",
+    "servings": "{count} servings",
+    "ingredientsCount": "{count} ingredients",
+    "regionLabel": "{region} cuisine",
+    "toasts": {
+      "fetchError": "Failed to fetch recipes.",
+      "notFound": "No recipes were found for this ingredient.",
+      "genericError": "An error occurred."
+    }
+  },
+  "recipeDetail": {
+    "backButton": "Back to results",
+    "region": "Region: {region}",
+    "spice": "Spice 🌶 {level}",
+    "ingredientsHeading": "Ingredients",
+    "servingsLabel": "{count} servings",
+    "shoppingHeading": "Ingredient shopping",
+    "shoppingDescription": "Open Google Maps to find nearby supermarkets and gather ingredients.",
+    "findStoresButtonIdle": "Find supermarkets nearby",
+    "findStoresButtonLocating": "Fetching location...",
+    "findStoresButtonSearching": "Searching for supermarkets...",
+    "storeFetching": "Fetching candidates from Google Maps...",
+    "storeEmpty": "No supermarket information was found near your current location.",
+    "storeError": "Could not retrieve nearby supermarket information.",
+    "storePermissionError": "Cannot search because location access is blocked.",
+    "instructionsHeading": "Steps",
+    "cta": "Find another ingredient",
+    "rating": "★ {rating} ({count} reviews)",
+    "openStatusOpen": "Open",
+    "openStatusClosed": "Closed",
+    "mapLink": "Open in Maps",
+    "amountFallback": "to taste",
+    "nearbyStoresTitle": "Nearby supermarkets",
+    "toasts": {
+      "missingId": "Recipe ID not found.",
+      "fetchFailed": "Failed to fetch the recipe.",
+      "notFound": "Recipe was not found.",
+      "invalidId": "Invalid recipe ID.",
+      "storesFetchFailed": "Failed to retrieve nearby supermarkets.",
+      "storesSuccess": "Found nearby supermarket candidates.",
+      "storesEmpty": "No supermarket information was found nearby.",
+      "storesGoogleError": "Failed to search with Google Maps.",
+      "locationUnsupported": "This browser can't access your location.",
+      "locationPermission": "Location permission is required to search.",
+      "locationFailed": "Failed to get your location."
+    }
+  },
+  "ingredientDialog": {
+    "subtitle": "Names that are easy to use when asking in-store",
+    "copyButton": "Copy names",
+    "closeAria": "Close dialog",
+    "imageAlt": "Photo of {name}",
+    "imagePlaceholder": "Image coming soon",
+    "helper": "Show these names (and the photo) when asking store staff for help.",
+    "aliasesMissing": "Alternate names have not been registered yet."
+  },
+  "languageSwitcher": {
+    "label": "Language",
+    "english": "English",
+    "japanese": "日本語"
+  },
+  "clientError": {
+    "title": "An unexpected error occurred",
+    "description": "Refreshing may resolve the issue. Share the details below with the team.",
+    "fallback": "An unknown error occurred.",
+    "timestamp": "Timestamp",
+    "message": "Message",
+    "source": "Source",
+    "stack": "Stack",
+    "userAgent": "Device info",
+    "dismiss": "Dismiss",
+    "reload": "Reload"
+  },
+  "errorPage": {
+    "eyebrow": "Sorry",
+    "title": "We couldn't load the page",
+    "description": "Please wait a moment and try again, or share the details below with the team.",
+    "messageLabel": "Message",
+    "trackingLabel": "Tracking ID",
+    "retry": "Try again",
+    "home": "Return home"
+  },
+  "nearbyStores": {
+    "currentLocation": "Current location"
+  }
+}
