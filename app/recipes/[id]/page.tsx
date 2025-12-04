@@ -17,6 +17,12 @@ type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
 
 export default function RecipeDetailPage() {
   const params = useParams()
+  const recipeId =
+    typeof params?.id === 'string'
+      ? params.id
+      : Array.isArray(params?.id)
+        ? params.id[0]
+        : undefined
   const router = useRouter()
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -40,7 +46,11 @@ export default function RecipeDetailPage() {
   useEffect(() => {
     const fetchRecipe = async () => {
       try {
-        const response = await fetch(`/api/recipes/${params.id}`)
+        if (!recipeId) {
+          throw new Error('レシピIDが見つかりません')
+        }
+
+        const response = await fetch(`/api/recipes/${recipeId}`)
 
         if (!response.ok) {
           throw new Error('レシピの取得に失敗しました')
@@ -57,10 +67,14 @@ export default function RecipeDetailPage() {
       }
     }
 
-    if (params.id) {
+    if (recipeId) {
       fetchRecipe()
+    } else {
+      setIsLoading(false)
+      toast.error('レシピIDが不正です')
+      router.push('/')
     }
-  }, [params.id, router])
+  }, [recipeId, router])
 
   if (isLoading) {
     return (
