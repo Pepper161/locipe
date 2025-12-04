@@ -8,14 +8,60 @@ export const runtime = 'nodejs'
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 
+function expandTermVariants(value: string): string[] {
+  const variants = new Set<string>()
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return []
+  }
+
+  const register = (term?: string) => {
+    if (!term) return
+    const normalized = term.trim()
+    if (!normalized) return
+    variants.add(normalized)
+    variants.add(normalized.toLowerCase())
+  }
+
+  const nfkc = trimmed.normalize('NFKC')
+  register(trimmed)
+  register(nfkc)
+
+  const noHyphen = trimmed.replace(/[-_]/g, ' ')
+  register(noHyphen)
+  const collapsed = noHyphen.replace(/\s+/g, ' ').trim()
+  register(collapsed)
+
+  const noSpace = trimmed.replace(/\s+/g, '')
+  register(noSpace)
+
+  const lower = trimmed.toLowerCase()
+  if (lower.endsWith('ies')) {
+    register(lower.slice(0, -3) + 'y')
+  }
+  if (lower.endsWith('es')) {
+    register(lower.slice(0, -2))
+  }
+  if (lower.endsWith('s')) {
+    register(lower.slice(0, -1))
+  }
+
+  const tokens = trimmed.split(/[\s,/]+/).map((token) => token.trim()).filter(Boolean)
+  if (tokens.length > 1) {
+    tokens.forEach((token) => {
+      register(token)
+      register(token.normalize('NFKC'))
+    })
+  }
+
+  return Array.from(variants).filter(Boolean)
+}
+
 function buildCandidateSet(payload: GeminiIngredientResponse) {
   const candidates = new Set<string>()
   const push = (value?: string) => {
     if (!value) return
-    const normalized = value.trim().toLowerCase()
-    if (normalized) {
-      candidates.add(normalized)
-    }
+    expandTermVariants(value).forEach((variant) => candidates.add(variant))
   }
 
   push(payload.ingredientName)
@@ -114,14 +160,15 @@ ${locationHint}
 Instructions:
 1. Focus on the MAIN ingredient in the image (ignore background items or multiple ingredients)
 2. Provide the most commonly used English name in lowercase
-3. Include ALL possible alternative names, especially:
+3. Provide the primary Japanese name (kanji or katakana) and, if possible, a romaji form
+4. Include ALL possible alternative names (minimum 6 entries), especially:
    - Local/regional names (e.g., "kangkung", "bendi")
    - English variants (e.g., "lady's finger", "okra")
    - Plural/singular forms (e.g., "lady's fingers" and "lady's finger")
    - Common misspellings or alternative spellings
-   - Japanese katakana names
-4. Confidence should be 0.8+ only if you're very certain
-5. Description should focus on visual characteristics (color, shape, texture)
+   - Japanese katakana names and translations (e.g., "オクラ", "okura")
+5. Confidence should be 0.8+ only if you're very certain
+6. Description should focus on visual characteristics (color, shape, texture)
 
 Output ONLY valid JSON in this exact format:
 {

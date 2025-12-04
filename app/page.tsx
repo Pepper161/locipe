@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { MapPin } from 'lucide-react'
 import { ImageUpload } from '@/components/image-upload'
 import { Button } from '@/components/ui/button'
+import { ClientErrorNotice } from '@/components/client-error-notice'
 import toast, { Toaster } from 'react-hot-toast'
 
 export default function Home() {
@@ -56,6 +57,12 @@ export default function Home() {
         data?.ingredient?.name ??
         data?.gemini?.ingredientNameJa ??
         matchedIngredient
+      const geminiDescription = data?.gemini?.description
+      const geminiConfidence =
+        typeof data?.gemini?.confidence === 'number'
+          ? data.gemini.confidence
+          : undefined
+      const geminiJaName = data?.gemini?.ingredientNameJa
 
       toast.success(`${displayName}を識別しました！`)
 
@@ -67,6 +74,18 @@ export default function Home() {
       const searchParams = new URLSearchParams()
       if (matchedIngredient) {
         searchParams.set('ingredient', matchedIngredient)
+      }
+      if (geminiJaName) {
+        searchParams.set('ingredientJa', geminiJaName)
+      }
+      if (geminiDescription) {
+        searchParams.set('description', geminiDescription)
+      }
+      if (typeof geminiConfidence === 'number') {
+        searchParams.set('confidence', geminiConfidence.toString())
+      }
+      if (hints) {
+        searchParams.set('hints', hints)
       }
 
       const alternatives = data?.gemini?.alternatives ?? []
@@ -136,6 +155,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+      <ClientErrorNotice />
       <Toaster position="top-center" />
 
       <header className="sticky top-0 z-10 backdrop-blur-sm" style={{ backgroundColor: '#FBF8F3E6' }}>
