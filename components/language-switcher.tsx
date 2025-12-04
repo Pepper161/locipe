@@ -2,7 +2,7 @@
 
 import clsx from 'clsx'
 import { useLocale, useTranslations } from 'next-intl'
-import { usePathname, useRouter } from 'next-intl/client'
+import { usePathname, useRouter } from 'next/navigation'
 import { locales, type Locale } from '@/i18n/config'
 
 export function LanguageSwitcher() {
@@ -15,7 +15,16 @@ export function LanguageSwitcher() {
     if (locale === nextLocale) {
       return
     }
-    router.replace(pathname, { locale: nextLocale })
+
+    // Remove current locale prefix from pathname
+    const pathnameWithoutLocale = pathname.replace(`/${locale}`, '') || '/'
+
+    // Add new locale prefix (if not default 'en')
+    const newPath = nextLocale === 'en'
+      ? pathnameWithoutLocale
+      : `/${nextLocale}${pathnameWithoutLocale}`
+
+    router.push(newPath)
   }
 
   return (

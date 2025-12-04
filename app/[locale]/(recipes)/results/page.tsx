@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import Link from 'next-intl/link'
+import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
@@ -40,7 +40,7 @@ function collectQueryTerms(params?: SearchParamsInit): string[] {
     return []
   }
 
-  ;(['ingredient', 'q', 'candidates'] as const).forEach((key) => {
+  ; (['ingredient', 'q', 'candidates'] as const).forEach((key) => {
     const value = params[key]
     parseSearchParam(value).forEach((term) => terms.add(term))
   })

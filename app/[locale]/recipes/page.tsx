@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import Image from 'next/image'
-import Link from 'next-intl/link'
+import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Loader2 } from 'lucide-react'

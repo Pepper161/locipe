@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
-import Link from 'next-intl/link'
+import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, MapPin, Minus, Plus, Users } from 'lucide-react'
