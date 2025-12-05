@@ -143,5 +143,13 @@
   },
   "nearbyStores": {
     "currentLocation": "現在地"
+  },
+  "uploadProgress": {
+    "uploading": "画像をアップロード中...",
+    "identifying": "食材を識別中...",
+    "searching": "レシピを検索中...",
+    "pleaseWait": "AIが食材を分析しています",
+    "progressLabel": "進捗状況",
+    "doNotClose": "このページを閉じずにお待ちください"
   }
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { MapPin } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -10,21 +10,78 @@ import { ImageUpload } from '@/components/image-upload'
 import { Button } from '@/components/ui/button'
 import { ClientErrorNotice } from '@/components/client-error-notice'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { UploadProgress } from '@/components/upload-progress'
 
 export default function Home() {
   const router = useRouter()
   const locale = useLocale()
   const tHome = useTranslations('home')
   const [isLoading, setIsLoading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [targetProgress, setTargetProgress] = useState(0)
+  const [currentStep, setCurrentStep] = useState<'uploading' | 'identifying' | 'searching'>('uploading')
   const [isLocating, setIsLocating] = useState(false)
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null)
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
   const [isResolvingLocationLabel, setIsResolvingLocationLabel] = useState(false)
+  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  const currentProgressRef = useRef(0)
+
+  // Dynamic progress animation
+  useEffect(() => {
+    if (isLoading) {
+      progressIntervalRef.current = setInterval(() => {
+        setUploadProgress((current) => {
+          if (current < targetProgress) {
+            const increment = Math.random() * 2 + 0.5 // Random increment between 0.5-2.5
+            const newProgress = Math.min(current + increment, targetProgress)
+            currentProgressRef.current = newProgress
+            return newProgress
+          }
+          currentProgressRef.current = current
+          return current
+        })
+      }, 100)
+    } else {
+      if (progressIntervalRef.current) {
+        clearInterval(progressIntervalRef.current)
+        progressIntervalRef.current = null
+      }
+      setUploadProgress(0)
+      setTargetProgress(0)
+      currentProgressRef.current = 0
+    }
+
+    return () => {
+      if (progressIntervalRef.current) {
+        clearInterval(progressIntervalRef.current)
+      }
+    }
+  }, [isLoading, targetProgress])
+
+  const waitForProgress = (target: number) => {
+    return new Promise<void>((resolve) => {
+      const checkProgress = () => {
+        if (currentProgressRef.current >= target - 1) {
+          resolve()
+        } else {
+          setTimeout(checkProgress, 100)
+        }
+      }
+      checkProgress()
+    })
+  }
 
   const handleImageSelect = async (file: File, hints?: string) => {
     setIsLoading(true)
+    setUploadProgress(0)
+    setCurrentStep('uploading')
 
     try {
+      // Step 1: Uploading image (0-30%)
+      setTargetProgress(15)
+      await new Promise(resolve => setTimeout(resolve, 300))
+      
       const formData = new FormData()
       formData.append('image', file)
       if (hints) {
@@ -34,20 +91,45 @@ export default function Home() {
         formData.append('latitude', String(location.latitude))
         formData.append('longitude', String(location.longitude))
       }
+      
+      setTargetProgress(30)
+      await waitForProgress(30)
 
-      const response = await fetch(
-        `/api/identify-ingredient?locale=${encodeURIComponent(locale)}`,
-        {
-          method: 'POST',
-          body: formData,
-        }
-      )
+      // Step 2: Identifying ingredient (30-70%)
+      setCurrentStep('identifying')
+      setTargetProgress(40)
+      
+      // Start API call and gradually increase progress during the call
+      const apiPromise = fetch('/api/identify-ingredient', {
+        method: 'POST',
+        body: formData,
+      })
+
+      // Gradually increase progress while API is processing (more granular steps)
+      const progressPromise = (async () => {
+        await new Promise(resolve => setTimeout(resolve, 250))
+        setTargetProgress(48)
+        await new Promise(resolve => setTimeout(resolve, 250))
+        setTargetProgress(54)
+        await new Promise(resolve => setTimeout(resolve, 250))
+        setTargetProgress(60)
+        await new Promise(resolve => setTimeout(resolve, 250))
+        setTargetProgress(66)
+      })()
+
+      const [response] = await Promise.all([apiPromise, progressPromise])
 
       if (!response.ok) {
         throw new Error(tHome('toasts.identifyFailed'))
       }
 
       const data = await response.json()
+      setTargetProgress(70)
+      await waitForProgress(70)
+
+      // Step 3: Searching for recipes (70-100%)
+      setCurrentStep('searching')
+      setTargetProgress(80)
 
       const matchedIngredient =
         data?.ingredient?.name ??
@@ -71,6 +153,10 @@ export default function Home() {
           : undefined
       const geminiJaName = data?.gemini?.ingredientNameJa
 
+      await new Promise(resolve => setTimeout(resolve, 300))
+      setTargetProgress(90)
+      await waitForProgress(90)
+      
       toast.success(tHome('toasts.identified', { name: displayName }))
 
       const recipes = data?.recipes ?? []
@@ -101,6 +187,11 @@ export default function Home() {
         searchParams.set('candidates', candidates.join(','))
       }
 
+      // Final push to 100%
+      setTargetProgress(100)
+      await waitForProgress(100)
+      await new Promise(resolve => setTimeout(resolve, 300))
+
       const targetPath = searchParams.toString()
         ? `/results?${searchParams.toString()}`
         : '/results'
@@ -111,6 +202,8 @@ export default function Home() {
       toast.error(tHome('toasts.genericError'))
     } finally {
       setIsLoading(false)
+      setUploadProgress(0)
+      setTargetProgress(0)
     }
   }
 
@@ -164,6 +257,10 @@ export default function Home() {
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <ClientErrorNotice />
       <Toaster position="top-center" />
+      
+      {isLoading && (
+        <UploadProgress progress={uploadProgress} currentStep={currentStep} />
+      )}
 
       <header
         className="sticky top-0 z-10 backdrop-blur-sm"

@@ -143,5 +143,13 @@
   },
   "nearbyStores": {
     "currentLocation": "Current location"
+  },
+  "uploadProgress": {
+    "uploading": "Uploading image...",
+    "identifying": "Identifying ingredient...",
+    "searching": "Searching for recipes...",
+    "pleaseWait": "AI is analyzing the ingredient",
+    "progressLabel": "Progress",
+    "doNotClose": "Please don't close this page"
   }
 }
