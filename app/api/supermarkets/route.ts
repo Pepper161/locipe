@@ -27,6 +27,7 @@ type PlacesResponse = {
 const DEFAULT_RADIUS_METERS = 4000
 const PLACES_FIELD_MASK =
   'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.currentOpeningHours.openNow,places.googleMapsUri,places.location'
+const PLACES_TEXT_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText'
 
 export async function POST(request: Request) {
   const apiKey = process.env.GOOGLE_MAPS_API_KEY
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const response = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+    const response = await fetch(PLACES_TEXT_SEARCH_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -61,10 +62,10 @@ export async function POST(request: Request) {
         'X-Goog-FieldMask': PLACES_FIELD_MASK,
       },
       body: JSON.stringify({
-        includedTypes: ['mart'],
-        maxResultCount: 5,
+        textQuery: 'mart',
         languageCode: 'en',
-        locationRestriction: {
+        pageSize: 5,
+        locationBias: {
           circle: {
             center: {
               latitude,

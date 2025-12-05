@@ -85,12 +85,16 @@ export default async function ResultsPage({
     : { recipes: [], ingredients: [] }
 
   const fallbackIngredient = tCommon('ingredientFallback')
-  const displayIngredient =
-    ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
   const ingredientJa = getFirstParam(resolvedParams?.ingredientJa)
-  const detectionDescription = getFirstParam(resolvedParams?.description)
-  const userHints = getFirstParam(resolvedParams?.hints)
   const primaryEnglish = getFirstParam(resolvedParams?.ingredient)
+  const descriptionParam = getFirstParam(resolvedParams?.description)
+  const descriptionJaParam = getFirstParam(resolvedParams?.descriptionJa)
+  const descriptionEnParam = getFirstParam(resolvedParams?.descriptionEn)
+  const detectionDescription =
+    locale === 'ja'
+      ? descriptionJaParam ?? descriptionParam ?? descriptionEnParam
+      : descriptionEnParam ?? descriptionParam ?? descriptionJaParam
+  const userHints = getFirstParam(resolvedParams?.hints)
   const confidenceRaw = Number(getFirstParam(resolvedParams?.confidence))
   const confidence =
     Number.isFinite(confidenceRaw) && confidenceRaw >= 0
@@ -106,6 +110,28 @@ export default async function ResultsPage({
       (!primaryEnglish ||
         candidate.toLowerCase() !== primaryEnglish.toLowerCase())
   )
+  const baseIngredientName =
+    ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
+  const primaryDisplayIngredient =
+    locale === 'ja' ? ingredientJa ?? baseIngredientName : baseIngredientName
+
+  let secondaryDisplayIngredient: string | null = null
+  if (locale === 'ja') {
+    const englishCandidate = primaryEnglish ?? baseIngredientName
+    if (
+      englishCandidate &&
+      englishCandidate.toLowerCase() !== primaryDisplayIngredient.toLowerCase()
+    ) {
+      secondaryDisplayIngredient = englishCandidate
+    }
+  } else if (ingredientJa && ingredientJa !== primaryDisplayIngredient) {
+    secondaryDisplayIngredient = ingredientJa
+  }
+
+  const identifiedNameLabel =
+    locale === 'ja'
+      ? ingredientJa ?? primaryEnglish ?? baseIngredientName
+      : primaryEnglish ?? baseIngredientName
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
@@ -135,7 +161,7 @@ export default async function ResultsPage({
       <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
         <div className="space-y-3 text-center md:text-left">
           <h1 className="text-3xl font-bold" style={{ color: '#2C2C2C' }}>
-            {t('title', { ingredient: displayIngredient })}
+            {t('title', { ingredient: primaryDisplayIngredient })}
           </h1>
           <p className="text-base" style={{ color: '#666' }}>
             {hasQuery ? t('querySubtitle') : t('emptySubtitle')}
@@ -156,17 +182,17 @@ export default async function ResultsPage({
               </p>
               <div className="flex flex-wrap items-baseline gap-3">
                 <span className="text-2xl font-bold" style={{ color: '#2C2C2C' }}>
-                  {displayIngredient}
+                  {primaryDisplayIngredient}
                 </span>
-                {ingredientJa && ingredientJa !== displayIngredient && (
+                {secondaryDisplayIngredient && (
                   <span className="text-base" style={{ color: '#666' }}>
-                    ({ingredientJa})
+                    ({secondaryDisplayIngredient})
                   </span>
                 )}
               </div>
-              {primaryEnglish && (
+              {identifiedNameLabel && (
                 <p className="text-sm" style={{ color: '#999' }}>
-                  {t('identifiedName', { name: primaryEnglish })}
+                  {t('identifiedName', { name: identifiedNameLabel })}
                 </p>
               )}
             </div>

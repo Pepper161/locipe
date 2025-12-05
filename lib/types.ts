@@ -5,6 +5,8 @@ export interface GeminiIngredientResponse {
   ingredientName: string
   ingredientNameJa?: string
   description?: string
+  descriptionEn?: string
+  descriptionJa?: string
   confidence: number
   alternatives?: string[]
 }

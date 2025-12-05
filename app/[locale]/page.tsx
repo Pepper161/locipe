@@ -15,6 +15,7 @@ import { UploadProgress } from '@/components/upload-progress'
 export default function Home() {
   const router = useRouter()
   const locale = useLocale()
+  const isJapaneseLocale = locale === 'ja'
   const tHome = useTranslations('home')
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -142,16 +143,20 @@ export default function Home() {
         return
       }
 
-      const displayName =
-        data?.ingredient?.name ??
-        data?.gemini?.ingredientNameJa ??
+      const geminiJaName = data?.gemini?.ingredientNameJa
+      const geminiEnName =
+        data?.gemini?.ingredientName ??
         matchedIngredient
+      const displayName = isJapaneseLocale
+        ? geminiJaName ?? data?.ingredient?.name ?? matchedIngredient
+        : data?.ingredient?.name ?? geminiEnName ?? geminiJaName ?? matchedIngredient
       const geminiDescription = data?.gemini?.description
+      const geminiDescriptionJa = data?.gemini?.descriptionJa
+      const geminiDescriptionEn = data?.gemini?.descriptionEn
       const geminiConfidence =
         typeof data?.gemini?.confidence === 'number'
           ? data.gemini.confidence
           : undefined
-      const geminiJaName = data?.gemini?.ingredientNameJa
 
       await new Promise(resolve => setTimeout(resolve, 300))
       setTargetProgress(90)
@@ -173,6 +178,12 @@ export default function Home() {
       }
       if (geminiDescription) {
         searchParams.set('description', geminiDescription)
+      }
+      if (geminiDescriptionJa) {
+        searchParams.set('descriptionJa', geminiDescriptionJa)
+      }
+      if (geminiDescriptionEn) {
+        searchParams.set('descriptionEn', geminiDescriptionEn)
       }
       if (typeof geminiConfidence === 'number') {
         searchParams.set('confidence', geminiConfidence.toString())
