@@ -1,11 +1,16 @@
 import { Ingredient, Prisma } from '@prisma/client'
 
 import { prisma } from './prisma'
-import type { RecipeWithIngredients } from './types'
+import { localizeRecipes } from './recipes'
+import type {
+  LocalizedRecipe,
+  RecipeWithIngredients,
+  SupportedLocale,
+} from './types'
 
 export interface IngredientRecipeSearchResult {
   ingredients: Ingredient[]
-  recipes: RecipeWithIngredients[]
+  recipes: LocalizedRecipe[]
 }
 
 /**
@@ -44,7 +49,8 @@ export function normalizeIngredientTerms(values: string[]): string[] {
  */
 export async function findRecipesByIngredientTerms(
   rawTerms: string[],
-  limit = 4
+  limit = 4,
+  locale: SupportedLocale = 'en'
 ): Promise<IngredientRecipeSearchResult> {
   const terms = normalizeIngredientTerms(rawTerms)
 
@@ -120,6 +126,9 @@ export async function findRecipesByIngredientTerms(
 
   return {
     ingredients,
-    recipes: Array.from(recipeMap.values()).slice(0, limit),
+    recipes: localizeRecipes(
+      Array.from(recipeMap.values()).slice(0, limit),
+      locale
+    ),
   }
 }

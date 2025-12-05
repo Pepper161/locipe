@@ -16,6 +16,10 @@ model Recipe {
   name        String              // レシピ名（例: "Okra Sambal"）
   description String?             // ひとこと説明
   imageUrl    String?             // 完成写真の URL（Supabase Storage 等）
+  nameEn      String              @default("")
+  nameJa      String              @default("")
+  descriptionEn String?
+  descriptionJa String?
 
   // 基準となる人数（1人前であれば 1）
   baseServings Int                @default(1)
@@ -28,6 +32,8 @@ model Recipe {
 
   // 作り方の手順。Markdown でもプレーンテキストでも可
   instructions String
+  instructionsEn String           @default("")
+  instructionsJa String           @default("")
 
   // 多対多: レシピに紐づく「レシピ中の材料」
   recipeIngredients RecipeIngredient[]

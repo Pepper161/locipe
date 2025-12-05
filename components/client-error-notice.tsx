@@ -60,7 +60,7 @@ export function ClientErrorNotice() {
       window.removeEventListener('error', handleError)
       window.removeEventListener('unhandledrejection', handleRejection)
     }
-  }, [])
+  }, [t])
 
   if (!errorInfo) {
     return null

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
+import { resolveRequestLocale } from '@/lib/request-locale'
 import type { GeminiIngredientResponse } from '@/lib/types'
 
 type IngredientMatchRequest = {
@@ -61,8 +62,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const locale = await resolveRequestLocale(request)
     const { ingredients, recipes } = await findRecipesByIngredientTerms(
-      candidateNames
+      candidateNames,
+      4,
+      locale
     )
 
     return NextResponse.json({

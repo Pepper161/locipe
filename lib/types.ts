@@ -26,7 +26,23 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
     }
   }
 }>
-
+export type SupportedLocale = 'en' | 'ja'
+export type LocalizedRecipe = Omit<
+  RecipeWithIngredients,
+  | 'name'
+  | 'description'
+  | 'instructions'
+  | 'nameEn'
+  | 'nameJa'
+  | 'descriptionEn'
+  | 'descriptionJa'
+  | 'instructionsEn'
+  | 'instructionsJa'
+> & {
+  name: string
+  description: string | null
+  instructions: string
+}
 // 画像アップロードのリクエスト型
 export interface ImageUploadRequest {
   image: File

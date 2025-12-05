@@ -4,7 +4,7 @@ import { routing } from './i18n/routing'
 type AppLocale = (typeof routing.locales)[number]
 
 export default getRequestConfig(async ({ requestLocale }) => {
-  let locale = await requestLocale
+  const locale = await requestLocale
 
   const resolved = (locale && routing.locales.includes(locale as AppLocale))
     ? locale
