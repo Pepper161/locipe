@@ -1,0 +1,147 @@
+{
+  "common": {
+    "appName": "Locipe",
+    "ingredientFallback": "食材",
+    "regionLabel": "{region}の料理",
+    "findAnother": "別の食材を探す",
+    "imagePlaceholder": "画像準備中"
+  },
+  "language": {
+    "label": "言語",
+    "en": "EN",
+    "ja": "日本語"
+  },
+  "home": {
+    "heroTitle": "見慣れない食材から<br></br><highlight>ローカルレシピ</highlight>を発見",
+    "heroSubtitle": "気になる食材を撮影するだけで、その土地の伝統的な料理レシピを提案します。",
+    "locationButtonIdle": "現在地をヒントに使う",
+    "locationButtonLoading": "位置情報を取得中...",
+    "locationSummary": "📍 位置情報を利用します（緯度: {latitude} / 経度: {longitude}）",
+    "locationChecking": "周辺の地名を確認しています...",
+    "locationArea": "推定エリア: {area}",
+    "toasts": {
+      "identifyFailed": "食材の識別に失敗しました。",
+      "missingResult": "食材の識別結果を読み取れませんでした。",
+      "identified": "{name}を識別しました！",
+      "noRecipes": "この食材に対応するレシピは見つかりませんでした。",
+      "genericError": "エラーが発生しました。もう一度お試しください。",
+      "reverseGeocodeFailed": "周辺の地名を取得できませんでした。",
+      "locationUnsupported": "このブラウザでは位置情報を取得できません。",
+      "locationEnabled": "現在地をヒントとして利用します。",
+      "locationFailed": "位置情報の取得に失敗しました。"
+    }
+  },
+  "imageUpload": {
+    "prompt": "食材を撮影",
+    "hintsLabel": "食材の特徴（任意）",
+    "hintsDescription": "色や形、質感などの特徴を入力すると識別精度が上がります。",
+    "placeholder": "例：細長くて緑色、ネバネバした食感がある",
+    "primaryButton": "料理を提案する",
+    "loadingButton": "食材を識別中...",
+    "previewAlt": "アップロード画像",
+    "removeImage": "画像を削除",
+    "photoHelper": "タップまたはドラッグ＆ドロップで1枚の写真をアップロードしてください。"
+  },
+  "results": {
+    "title": "{ingredient}のレシピ候補",
+    "querySubtitle": "最大4件までのおすすめレシピを表示します。",
+    "emptySubtitle": "まずはトップページから食材の写真をアップロードしてください。",
+    "detectedLabel": "検知した食材",
+    "identifiedName": "識別名: {name}",
+    "confidenceLabel": "Geminiの確信度",
+    "alternativesLabel": "他に考えられる名称",
+    "userHintsLabel": "入力したヒント",
+    "noRecipes": "この食材を使ったレシピはまだ登録されていません",
+    "cta": "別の食材を探す"
+  },
+  "recipesList": {
+    "heading": "{ingredient}を使ったレシピ",
+    "count": "{count}件のレシピが見つかりました",
+    "none": "この食材を使ったレシピはまだ登録されていません",
+    "cta": "別の食材を探す",
+    "spice": "辛さ 🌶 {level}",
+    "servings": "{count}人前",
+    "ingredientsCount": "{count}種類の材料",
+    "regionLabel": "{region}の料理",
+    "toasts": {
+      "fetchError": "レシピの取得に失敗しました。",
+      "notFound": "この食材を使ったレシピが見つかりませんでした。",
+      "genericError": "エラーが発生しました。"
+    }
+  },
+  "recipeDetail": {
+    "backButton": "検索結果に戻る",
+    "region": "地域: {region}",
+    "spice": "辛さ 🌶 {level}",
+    "ingredientsHeading": "材料",
+    "servingsLabel": "{count}人前",
+    "shoppingHeading": "食材の買い出し",
+    "shoppingDescription": "Googleマップで近くのスーパーを開き、必要な食材をまとめて探しましょう。",
+    "findStoresButtonIdle": "近くのスーパーを探す",
+    "findStoresButtonLocating": "位置情報を取得中...",
+    "findStoresButtonSearching": "スーパー候補を検索中...",
+    "storeFetching": "Googleマップのデータから候補を取得しています...",
+    "storeEmpty": "現在地周辺でスーパー情報が見つかりませんでした。",
+    "storeError": "周辺のスーパー情報を取得できませんでした。",
+    "storePermissionError": "位置情報が許可されていないため検索できません。",
+    "instructionsHeading": "作り方",
+    "cta": "別の食材を探す",
+    "rating": "★ {rating}（{count}件）",
+    "openStatusOpen": "営業中",
+    "openStatusClosed": "営業時間外",
+    "mapLink": "地図で開く",
+    "amountFallback": "適量",
+    "nearbyStoresTitle": "周辺のスーパー候補",
+    "toasts": {
+      "missingId": "レシピIDが見つかりません。",
+      "fetchFailed": "レシピの取得に失敗しました。",
+      "notFound": "レシピが見つかりませんでした。",
+      "invalidId": "レシピIDが不正です。",
+      "storesFetchFailed": "周辺のスーパー情報を取得できませんでした。",
+      "storesSuccess": "近くのスーパー候補を取得しました。",
+      "storesEmpty": "周辺でスーパー情報が見つかりませんでした。",
+      "storesGoogleError": "Googleマップの検索に失敗しました。",
+      "locationUnsupported": "このブラウザでは位置情報を取得できません。",
+      "locationPermission": "位置情報の許可が必要です。",
+      "locationFailed": "位置情報の取得に失敗しました。"
+    }
+  },
+  "ingredientDialog": {
+    "subtitle": "スーパーで探すときに使える名前",
+    "copyButton": "名前をコピー",
+    "closeAria": "閉じる",
+    "imageAlt": "{name}の写真",
+    "imagePlaceholder": "写真は準備中です",
+    "helper": "店員さんに聞くときは下記の名前が伝わりやすいです。画像とあわせて見せるとスムーズです。",
+    "aliasesMissing": "別名情報はまだ登録されていません"
+  },
+  "languageSwitcher": {
+    "label": "言語切替",
+    "english": "English",
+    "japanese": "日本語"
+  },
+  "clientError": {
+    "title": "予期しないエラーが発生しました",
+    "description": "画面を更新すると復旧する場合があります。下記のエラー詳細を開発チームへ共有してください。",
+    "fallback": "不明なエラーが発生しました。",
+    "timestamp": "発生時刻",
+    "message": "メッセージ",
+    "source": "ソース",
+    "stack": "スタック",
+    "userAgent": "端末情報",
+    "dismiss": "この表示を閉じる",
+    "reload": "再読み込みする"
+  },
+  "errorPage": {
+    "eyebrow": "申し訳ありません",
+    "title": "ページを読み込めませんでした",
+    "description": "数秒待ってから再読み込みするか、下記の情報を開発チームへ共有してください。",
+    "messageLabel": "メッセージ",
+    "trackingLabel": "トラッキングID",
+    "retry": "もう一度読み込む",
+    "home": "トップへ戻る"
+  },
+  "nearbyStores": {
+    "currentLocation": "現在地"
+  }
+}

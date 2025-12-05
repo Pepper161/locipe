@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Ingredient } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { localizeRecipes } from '@/lib/recipes'
+import { resolveRequestLocale } from '@/lib/request-locale'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
 
 export const runtime = 'nodejs'
@@ -126,6 +128,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const locale = await resolveRequestLocale(request)
     const formData = await request.formData()
     const image = formData.get('image') as File | null
     const hints = formData.get('hints') as string | null
@@ -214,12 +217,13 @@ CRITICAL:
 
     const candidates = buildCandidateSet(ingredientData)
     const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
+    const localizedRecipes = localizeRecipes(recipes, locale)
 
     return NextResponse.json({
       ingredientName: ingredient?.name ?? ingredientData.ingredientName,
       ingredient,
       gemini: ingredientData,
-      recipes,
+      recipes: localizedRecipes,
     })
   } catch (error) {
     console.error('Gemini API error:', error)

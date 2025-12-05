@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { localizeRecipe } from '@/lib/recipes'
+import { resolveRequestLocale } from '@/lib/request-locale'
 import { prisma } from '@/lib/prisma'
 
 type RouteParams = { id: string }
@@ -18,7 +20,7 @@ async function resolveParams(
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
   try {
@@ -61,7 +63,10 @@ export async function GET(
       )
     }
 
-    return NextResponse.json({ recipe })
+    const locale = await resolveRequestLocale(request)
+    const localized = localizeRecipe(recipe, locale)
+
+    return NextResponse.json({ recipe: localized })
   } catch (error) {
     console.error('Recipe fetch error:', error)
     return NextResponse.json(

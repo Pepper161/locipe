@@ -1,0 +1,477 @@
+'use client'
+
+import { Suspense, useEffect, useState } from 'react'
+import Image from 'next/image'
+import { useLocale, useTranslations } from 'next-intl'
+import { useParams } from 'next/navigation'
+import { Link, useRouter } from '@/i18n/navigation'
+import { ArrowLeft, Loader2, MapPin, Minus, Plus, Users } from 'lucide-react'
+import toast, { Toaster } from 'react-hot-toast'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { NearbyStoresMap } from '@/components/nearby-stores-map'
+import type { LocalizedRecipe, NearbyStore } from '@/lib/types'
+
+type RecipeDetail = LocalizedRecipe
+type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
+
+export default function RecipeDetailPage() {
+  const params = useParams()
+  const locale = useLocale()
+  const t = useTranslations('recipeDetail')
+  const tCommon = useTranslations('common')
+  const recipeId =
+    typeof params?.id === 'string'
+      ? params.id
+      : Array.isArray(params?.id)
+        ? params.id[0]
+        : undefined
+  const router = useRouter()
+  const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [servingMultiplier, setServingMultiplier] = useState(1)
+  const [isFindingStore, setIsFindingStore] = useState(false)
+  const [isLoadingStores, setIsLoadingStores] = useState(false)
+  const [nearbyStores, setNearbyStores] = useState<NearbyStore[] | null>(null)
+  const [storeError, setStoreError] = useState<string | null>(null)
+  const [currentLocation, setCurrentLocation] = useState<{
+    latitude: number
+    longitude: number
+  } | null>(null)
+  const [selectedIngredient, setSelectedIngredient] = useState<{
+    name: string
+    aliases: string[]
+    imageUrl?: string | null
+  } | null>(null)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
+
+  useEffect(() => {
+    const fetchRecipe = async () => {
+      try {
+        if (!recipeId) {
+          throw new Error(t('toasts.missingId'))
+        }
+
+        const response = await fetch(
+          `/api/recipes/${recipeId}?locale=${encodeURIComponent(locale)}`
+        )
+
+        if (!response.ok) {
+          throw new Error(t('toasts.fetchFailed'))
+        }
+
+        const data = await response.json()
+        setRecipe(data.recipe)
+      } catch (error) {
+        console.error('Error:', error)
+        toast.error(t('toasts.notFound'))
+        router.push('/')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    if (recipeId) {
+      fetchRecipe()
+    } else {
+      setIsLoading(false)
+      toast.error(t('toasts.invalidId'))
+      router.push('/')
+    }
+  }, [locale, recipeId, router, t])
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-orange-600" />
+      </div>
+    )
+  }
+
+  if (!recipe) {
+    return null
+  }
+
+  const adjustedServings = recipe.baseServings * servingMultiplier
+
+  const adjustAmount = (amount?: number | null, unit?: string | null) => {
+    if (amount == null) {
+      return unit ? unit : t('amountFallback')
+    }
+
+    const scaled = amount * servingMultiplier
+    const value = Number.isInteger(scaled) ? scaled : Number(scaled.toFixed(2))
+    return `${value}${unit ?? ''}`
+  }
+
+  const instructionSteps = recipe.instructions
+    .split('\n')
+    .map((step: string) => step.trim())
+    .filter(Boolean)
+
+  const fetchNearbyStores = async (latitude: number, longitude: number) => {
+    try {
+      setStoreError(null)
+      setNearbyStores(null)
+      setIsLoadingStores(true)
+
+      const response = await fetch('/api/supermarkets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ latitude, longitude }),
+      })
+
+      if (!response.ok) {
+        throw new Error(t('toasts.storesFetchFailed'))
+      }
+
+      const data = await response.json()
+      const stores: NearbyStore[] = data?.results ?? []
+      setNearbyStores(stores)
+
+      if (stores.length > 0) {
+        toast.success(t('toasts.storesSuccess'))
+      } else {
+        toast(t('toasts.storesEmpty'), { icon: 'ℹ️' })
+      }
+    } catch (error) {
+      console.error('fetchNearbyStores error', error)
+      setStoreError(t('storeError'))
+      toast.error(t('toasts.storesGoogleError'))
+    } finally {
+      setIsLoadingStores(false)
+    }
+  }
+
+  const handleFindSupermarkets = () => {
+    if (isFindingStore || isLoadingStores) return
+
+    if (!navigator.geolocation) {
+      toast.error(t('toasts.locationUnsupported'))
+      setStoreError(t('storePermissionError'))
+      return
+    }
+
+    setIsFindingStore(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }
+        setCurrentLocation(coords)
+        setIsFindingStore(false)
+        fetchNearbyStores(coords.latitude, coords.longitude)
+      },
+      () => {
+        toast.error(t('toasts.locationFailed'))
+        setStoreError(t('toasts.locationFailed'))
+        setIsFindingStore(false)
+      }
+    )
+  }
+
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+      <Toaster position="top-center" />
+      <IngredientDetailDialog
+        ingredient={selectedIngredient}
+        open={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+      />
+
+      <header
+        className="sticky top-0 z-10 backdrop-blur-sm"
+        style={{ backgroundColor: '#FBF8F3E6' }}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center gap-3">
+            <Image
+              src="/logo-icon-only.png"
+              alt="Locipe"
+              width={36}
+              height={36}
+              className="rounded-lg"
+            />
+            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
+              Locipe
+            </h1>
+          </Link>
+          <Suspense fallback={null}>
+            <LanguageSwitcher />
+          </Suspense>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-6 py-10">
+        <div className="space-y-8">
+          <Button variant="ghost" size="sm" onClick={() => router.back()}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            {t('backButton')}
+          </Button>
+
+          {recipe.imageUrl && (
+            <div className="relative h-80 w-full overflow-hidden rounded-lg bg-gray-100">
+              <Image
+                src={recipe.imageUrl}
+                alt={recipe.name}
+                fill
+                className="object-cover"
+              />
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="mb-2 text-4xl font-bold">{recipe.name}</h1>
+                {recipe.region && (
+                  <p className="text-lg text-muted-foreground">
+                    {t('region', { region: recipe.region })}
+                  </p>
+                )}
+              </div>
+              <Badge variant="secondary" className="px-3 py-2 text-base">
+                {t('spice', { level: recipe.spiceLevel })}
+              </Badge>
+            </div>
+
+            {recipe.description && (
+              <p className="text-lg">{recipe.description}</p>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: '#FFF' }}>
+            <div
+              className="flex items-center justify-between border-b px-6 py-5"
+              style={{ borderColor: '#F0F0F0' }}
+            >
+              <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>
+                {t('ingredientsHeading')}
+              </h3>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 text-sm" style={{ color: '#666' }}>
+                  <Users className="h-4 w-4" />
+                  {t('servingsLabel', { count: adjustedServings })}
+                </div>
+                <div
+                  className="flex items-center gap-2 rounded-lg p-1"
+                  style={{ backgroundColor: '#F5EFE6' }}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setServingMultiplier(Math.max(1, servingMultiplier - 1))}
+                    disabled={servingMultiplier <= 1}
+                    className="h-7 w-7 p-0 hover:bg-transparent"
+                  >
+                    <Minus className="h-4 w-4" style={{ color: '#666' }} />
+                  </Button>
+                  <span
+                    className="min-w-[2rem] text-center text-base font-semibold"
+                    style={{ color: '#2C2C2C' }}
+                  >
+                    {servingMultiplier}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setServingMultiplier(servingMultiplier + 1)}
+                    className="h-7 w-7 p-0 hover:bg-transparent"
+                  >
+                    <Plus className="h-4 w-4" style={{ color: '#666' }} />
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-5">
+              <ul className="space-y-3">
+                {recipe.recipeIngredients.map((item: RecipeIngredientItem, index: number) => (
+                  <li
+                    key={`${item.ingredient.name}-${index}`}
+                    className="flex items-start justify-between border-b py-2 last:border-0"
+                    style={{ borderColor: '#F0F0F0' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedIngredient({
+                          name: item.ingredient.name,
+                          aliases: item.ingredient.aliases,
+                          imageUrl: item.ingredient.imageUrl,
+                        })
+                        setIsDialogOpen(true)
+                      }}
+                      className="text-left font-medium capitalize hover:underline"
+                      style={{ color: '#2C2C2C' }}
+                    >
+                      {item.ingredient.name}
+                      {item.note && (
+                        <span className="ml-2 text-sm" style={{ color: '#999' }}>
+                          ({item.note})
+                        </span>
+                      )}
+                    </button>
+                    <span style={{ color: '#666' }}>{adjustAmount(item.amount, item.unit)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl p-6" style={{ backgroundColor: '#FFF' }}>
+            <div>
+              <h3 className="mb-1 text-xl font-bold" style={{ color: '#2C2C2C' }}>
+                {t('shoppingHeading')}
+              </h3>
+              <p className="text-sm" style={{ color: '#666' }}>
+                {t('shoppingDescription')}
+              </p>
+            </div>
+            <Button
+              onClick={handleFindSupermarkets}
+              disabled={isFindingStore || isLoadingStores}
+              className="w-full justify-center gap-2 rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
+              <MapPin className="h-4 w-4" />
+              {isFindingStore
+                ? t('findStoresButtonLocating')
+                : isLoadingStores
+                  ? t('findStoresButtonSearching')
+                  : t('findStoresButtonIdle')}
+            </Button>
+            {storeError && (
+              <p className="text-sm" style={{ color: '#D14343' }}>
+                {storeError}
+              </p>
+            )}
+            {isLoadingStores && (
+              <p className="text-sm" style={{ color: '#666' }}>
+                {t('storeFetching')}
+              </p>
+            )}
+            {nearbyStores &&
+              nearbyStores.length === 0 &&
+              !isLoadingStores &&
+              !storeError && (
+                <p className="text-sm" style={{ color: '#666' }}>
+                  {t('storeEmpty')}
+                </p>
+              )}
+            {nearbyStores && nearbyStores.length > 0 && (
+              <div className="space-y-4 pt-2">
+                {mapsBrowserApiKey && (
+                  <NearbyStoresMap
+                    apiKey={mapsBrowserApiKey}
+                    stores={nearbyStores}
+                    userLocation={currentLocation}
+                  />
+                )}
+                <ul className="space-y-3">
+                  {nearbyStores.map((store) => (
+                    <li
+                      key={store.placeId ?? store.name}
+                      className="rounded-xl border p-3"
+                      style={{ borderColor: '#F0F0F0', backgroundColor: '#FFFDF9' }}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <p className="font-semibold" style={{ color: '#2C2C2C' }}>
+                            {store.name}
+                          </p>
+                          {store.address && (
+                            <p className="text-sm" style={{ color: '#666' }}>
+                              {store.address}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-3 text-xs" style={{ color: '#8A8A8A' }}>
+                            {store.rating !== null && (
+                              <span>
+                                {t('rating', {
+                                  rating: store.rating.toFixed(1),
+                                  count: store.userRatingsTotal ?? 0,
+                                })}
+                              </span>
+                            )}
+                            {store.openNow !== null && (
+                              <span>
+                                {store.openNow ? t('openStatusOpen') : t('openStatusClosed')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {store.mapUrl && (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-full px-3"
+                            style={{ borderColor: '#E87722', color: '#E87722' }}
+                          >
+                            <a href={store.mapUrl} target="_blank" rel="noopener noreferrer">
+                              {t('mapLink')}
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: '#FFF' }}>
+            <div
+              className="border-b px-6 py-5"
+              style={{ borderColor: '#F0F0F0' }}
+            >
+              <h3 className="text-xl font-bold" style={{ color: '#2C2C2C' }}>
+                {t('instructionsHeading')}
+              </h3>
+            </div>
+            <div className="px-6 py-5">
+              <ol className="space-y-5">
+                {instructionSteps.map((step: string, index: number) => (
+                  <li key={`${step}-${index}`} className="flex gap-4">
+                    <div
+                      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                      style={{ backgroundColor: '#F5EFE6', color: '#E87722' }}
+                    >
+                      {index + 1}
+                    </div>
+                    <div className="flex-1 space-y-2">
+                      <p
+                        className="text-base leading-relaxed"
+                        style={{ color: '#2C2C2C' }}
+                      >
+                        {step}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+
+          <div className="flex justify-center pt-4">
+            <Button
+              size="lg"
+              asChild
+              className="rounded-xl"
+              style={{ backgroundColor: '#E87722', color: 'white' }}
+            >
+              <Link href="/">{tCommon('findAnother')}</Link>
+            </Button>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}

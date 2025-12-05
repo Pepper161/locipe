@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
 import { Upload, X, Loader2 } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 
 interface ImageUploadProps {
@@ -15,6 +16,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   const [preview, setPreview] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [hints, setHints] = useState('')
+  const t = useTranslations('imageUpload')
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
@@ -67,9 +69,12 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
             <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
               <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
             </div>
-            <p className="text-base font-medium" style={{ color: '#E87722' }}>
-              食材を撮影
-            </p>
+            <div className="space-y-1">
+              <p className="text-base font-medium" style={{ color: '#E87722' }}>
+                {t('prompt')}
+              </p>
+              <p className="text-xs text-muted-foreground">{t('photoHelper')}</p>
+            </div>
           </div>
         </div>
       ) : (
@@ -78,7 +83,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
             <div className="relative w-full h-[280px]">
               <Image
                 src={preview}
-                alt="アップロード画像"
+                alt={t('previewAlt')}
                 fill
                 sizes="(max-width: 768px) 100vw, 640px"
                 className="object-cover"
@@ -92,6 +97,7 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
                 className="absolute top-2 right-2 bg-white/90 rounded-full shadow-sm hover:bg-white"
                 onClick={handleReset}
               >
+                <span className="sr-only">{t('removeImage')}</span>
                 <X className="h-4 w-4" style={{ color: '#666' }} />
               </Button>
             )}
@@ -100,15 +106,15 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
           <div className="space-y-3">
             <div>
               <label htmlFor="hints" className="text-base font-semibold block mb-1" style={{ color: '#2C2C2C' }}>
-                食材の特徴（任意）
+                {t('hintsLabel')}
               </label>
               <p className="text-xs" style={{ color: '#999' }}>
-                色や形、質感などの特徴を入力すると識別精度が上がります
+                {t('hintsDescription')}
               </p>
             </div>
             <textarea
               id="hints"
-              placeholder="例：細長くて緑色、ネバネバした食感がある"
+              placeholder={t('placeholder')}
               value={hints}
               onChange={(e) => setHints(e.target.value)}
               disabled={isLoading}
@@ -130,10 +136,10 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                食材を識別中...
+                {t('loadingButton')}
               </>
             ) : (
-              '料理を提案する'
+              t('primaryButton')
             )}
           </Button>
         </div>

@@ -2,9 +2,10 @@
 
 import Image from 'next/image'
 import { useMemo } from 'react'
+import { Copy, X } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Copy, X } from 'lucide-react'
 
 type IngredientDetail = {
   name: string
@@ -23,6 +24,7 @@ export function IngredientDetailDialog({
   open,
   onClose,
 }: IngredientDetailDialogProps) {
+  const t = useTranslations('ingredientDialog')
   const aliasList = useMemo(
     () => (ingredient?.aliases ?? []).filter(Boolean),
     [ingredient?.aliases]
@@ -38,7 +40,7 @@ export function IngredientDetailDialog({
         [ingredient.name, ...aliasList].join(', ')
       )
     } catch (error) {
-      console.error('コピーに失敗しました', error)
+      console.error('Failed to copy ingredient names', error)
     }
   }
 
@@ -46,7 +48,7 @@ export function IngredientDetailDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
       <button
         type="button"
-        aria-label="閉じる"
+        aria-label={t('closeAria')}
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
@@ -57,7 +59,7 @@ export function IngredientDetailDialog({
         <div className="flex items-start justify-between px-5 py-4 border-b" style={{ borderColor: '#F0F0F0' }}>
           <div>
             <p className="text-sm mb-1" style={{ color: '#999' }}>
-              スーパーで探すときに使える名前
+              {t('subtitle')}
             </p>
             <h3 className="text-2xl font-bold" style={{ color: '#2C2C2C' }}>
               {ingredient.name}
@@ -70,10 +72,10 @@ export function IngredientDetailDialog({
               size="icon"
               onClick={handleCopy}
               className="h-9 w-9"
-              title="名前をコピー"
+              title={t('copyButton')}
             >
               <Copy className="h-4 w-4" style={{ color: '#666' }} />
-              <span className="sr-only">別名をコピー</span>
+              <span className="sr-only">{t('copyButton')}</span>
             </Button>
             <Button
               type="button"
@@ -81,7 +83,7 @@ export function IngredientDetailDialog({
               size="icon"
               onClick={onClose}
               className="h-9 w-9"
-              aria-label="閉じる"
+              aria-label={t('closeAria')}
             >
               <X className="h-4 w-4" style={{ color: '#666' }} />
             </Button>
@@ -93,7 +95,7 @@ export function IngredientDetailDialog({
             <div className="relative w-full h-52 overflow-hidden rounded-xl bg-gray-100">
               <Image
                 src={ingredient.imageUrl}
-                alt={`${ingredient.name}の写真`}
+                alt={t('imageAlt', { name: ingredient.name })}
                 fill
                 className="object-cover"
               />
@@ -103,14 +105,13 @@ export function IngredientDetailDialog({
               className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
               style={{ backgroundColor: '#F5EFE6', color: '#999' }}
             >
-              写真は準備中です
+              {t('imagePlaceholder')}
             </div>
           )}
 
           <div className="space-y-2">
             <p className="text-sm" style={{ color: '#666' }}>
-              店員さんに聞くときは下記の名前が伝わりやすいです。
-              画像とあわせて見せるとスムーズです。
+              {t('helper')}
             </p>
             {aliasList.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -127,7 +128,7 @@ export function IngredientDetailDialog({
               </div>
             ) : (
               <p className="text-sm" style={{ color: '#999' }}>
-                別名情報はまだ登録されていません
+                {t('aliasesMissing')}
               </p>
             )}
           </div>

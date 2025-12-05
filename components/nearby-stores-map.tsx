@@ -8,7 +8,7 @@ import {
   AdvancedMarker,
   Pin,
 } from '@vis.gl/react-google-maps'
-
+import { useTranslations } from 'next-intl'
 import type { NearbyStore } from '@/lib/types'
 
 type StoreWithLocation = NearbyStore & {
@@ -43,6 +43,7 @@ export function NearbyStoresMap({
   stores,
   userLocation,
 }: NearbyStoresMapProps) {
+  const t = useTranslations('nearbyStores')
   const storesWithLocation = useMemo(
     () => stores.filter(toStoreWithLocation),
     [stores]
@@ -73,7 +74,7 @@ export function NearbyStoresMap({
       lat: latitude / storesWithLocation.length,
       lng: longitude / storesWithLocation.length,
     }
-  }, [storesWithLocation])
+  }, [storesWithLocation, userLocation])
 
   if (!apiKey || !mapCenter) {
     return null
@@ -105,7 +106,7 @@ export function NearbyStoresMap({
                   lat: userLocation.latitude,
                   lng: userLocation.longitude,
                 }}
-                title="現在地"
+                title={t('currentLocation')}
               >
                 <Pin
                   background="#1A73E8"
@@ -119,7 +120,7 @@ export function NearbyStoresMap({
                   lat: userLocation.latitude,
                   lng: userLocation.longitude,
                 }}
-                title="現在地"
+                title={t('currentLocation')}
                 icon={USER_ICON_DATA_URL}
               />
             ))}

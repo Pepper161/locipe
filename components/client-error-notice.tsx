@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 
 type ClientErrorInfo = {
@@ -13,11 +14,12 @@ type ClientErrorInfo = {
 
 export function ClientErrorNotice() {
   const [errorInfo, setErrorInfo] = useState<ClientErrorInfo | null>(null)
+  const t = useTranslations('clientError')
 
   useEffect(() => {
     const recordError = (info: Partial<ClientErrorInfo>) => {
       const payload: ClientErrorInfo = {
-        message: info.message || '不明なエラーが発生しました',
+        message: info.message || t('fallback'),
         stack: info.stack,
         detail: info.detail,
         timestamp: new Date().toISOString(),
@@ -58,7 +60,7 @@ export function ClientErrorNotice() {
       window.removeEventListener('error', handleError)
       window.removeEventListener('unhandledrejection', handleRejection)
     }
-  }, [])
+  }, [t])
 
   if (!errorInfo) {
     return null
@@ -73,43 +75,43 @@ export function ClientErrorNotice() {
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 px-4 py-6">
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-white/95 p-6 text-center">
         <div className="space-y-2">
-          <h2 className="text-2xl font-semibold text-[#2C2C2C]">予期しないエラーが発生しました</h2>
-          <p className="text-sm text-[#666]">
-            画面を更新すると復旧する場合があります。改善のため、下記のエラー詳細とスクリーンショットを開発チームへ共有してください。
-          </p>
+          <h2 className="text-2xl font-semibold text-[#2C2C2C]">
+            {t('title')}
+          </h2>
+          <p className="text-sm text-[#666]">{t('description')}</p>
         </div>
 
         <div className="space-y-2 rounded-xl bg-[#F5EFE6] p-4 text-left text-xs text-[#444]">
           <p className="break-words">
-            <span className="font-semibold">発生時刻:</span> {errorInfo.timestamp}
+            <span className="font-semibold">{t('timestamp')}:</span> {errorInfo.timestamp}
           </p>
           {errorInfo.message && (
             <p className="break-words">
-              <span className="font-semibold">メッセージ:</span> {errorInfo.message}
+              <span className="font-semibold">{t('message')}:</span> {errorInfo.message}
             </p>
           )}
           {errorInfo.detail && (
             <p className="break-words">
-              <span className="font-semibold">ソース:</span> {errorInfo.detail}
+              <span className="font-semibold">{t('source')}:</span> {errorInfo.detail}
             </p>
           )}
           {errorInfo.stack && (
             <p className="break-words">
-              <span className="font-semibold">スタック:</span> {errorInfo.stack}
+              <span className="font-semibold">{t('stack')}:</span> {errorInfo.stack}
             </p>
           )}
           {errorInfo.userAgent && (
             <p className="break-words">
-              <span className="font-semibold">端末情報:</span> {errorInfo.userAgent}
+              <span className="font-semibold">{t('userAgent')}:</span> {errorInfo.userAgent}
             </p>
           )}
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
           <Button variant="secondary" onClick={() => setErrorInfo(null)}>
-            この表示を閉じる
+            {t('dismiss')}
           </Button>
-          <Button onClick={handleReload}>再読み込みする</Button>
+          <Button onClick={handleReload}>{t('reload')}</Button>
         </div>
       </div>
     </div>
