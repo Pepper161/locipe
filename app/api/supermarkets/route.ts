@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         'X-Goog-FieldMask': PLACES_FIELD_MASK,
       },
       body: JSON.stringify({
-        includedTypes: ['supermarket'],
+        includedTypes: ['mart'],
         maxResultCount: 5,
         languageCode: 'en',
         locationRestriction: {
