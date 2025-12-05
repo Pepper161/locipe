@@ -2,13 +2,15 @@
 
 import clsx from 'clsx'
 import { useLocale, useTranslations } from 'next-intl'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter } from '@/i18n/navigation'
+import { useSearchParams } from 'next/navigation'
 import { locales, type Locale } from '@/i18n/config'
 
 export function LanguageSwitcher() {
   const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const t = useTranslations('languageSwitcher')
 
   const switchLocale = (nextLocale: Locale) => {
@@ -16,15 +18,12 @@ export function LanguageSwitcher() {
       return
     }
 
-    // Remove current locale prefix from pathname
-    const pathnameWithoutLocale = pathname.replace(`/${locale}`, '') || '/'
+    // Preserve query parameters
+    const queryString = searchParams.toString()
+    const fullPath = queryString ? `${pathname}?${queryString}` : pathname
 
-    // Add new locale prefix (if not default 'en')
-    const newPath = nextLocale === 'en'
-      ? pathnameWithoutLocale
-      : `/${nextLocale}${pathnameWithoutLocale}`
-
-    router.push(newPath)
+    // Use router.replace with locale parameter for locale switching
+    router.replace(fullPath, { locale: nextLocale })
   }
 
   return (

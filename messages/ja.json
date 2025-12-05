@@ -12,7 +12,7 @@
     "ja": "日本語"
   },
   "home": {
-    "heroTitle": "見慣れない食材から<br/><highlight>ローカルレシピ</highlight>を発見",
+    "heroTitle": "見慣れない食材から<br></br><highlight>ローカルレシピ</highlight>を発見",
     "heroSubtitle": "気になる食材を撮影するだけで、その土地の伝統的な料理レシピを提案します。",
     "locationButtonIdle": "現在地をヒントに使う",
     "locationButtonLoading": "位置情報を取得中...",

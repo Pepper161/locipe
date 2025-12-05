@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
+import { Link, useRouter } from '@/i18n/navigation'
 import { ArrowLeft, Loader2, MapPin, Minus, Plus, Users } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
@@ -48,8 +48,6 @@ export default function RecipeDetailPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
 
-  const homePath = locale === 'en' ? '/' : `/${locale}`
-
   useEffect(() => {
     const fetchRecipe = async () => {
       try {
@@ -68,7 +66,7 @@ export default function RecipeDetailPage() {
       } catch (error) {
         console.error('Error:', error)
         toast.error(t('toasts.notFound'))
-        router.push(homePath)
+        router.push('/')
       } finally {
         setIsLoading(false)
       }
@@ -79,9 +77,9 @@ export default function RecipeDetailPage() {
     } else {
       setIsLoading(false)
       toast.error(t('toasts.invalidId'))
-      router.push(homePath)
+      router.push('/')
     }
-  }, [recipeId, router, t, homePath])
+  }, [recipeId, router, t])
 
   if (isLoading) {
     return (
@@ -202,7 +200,9 @@ export default function RecipeDetailPage() {
               Locipe
             </h1>
           </Link>
-          <LanguageSwitcher />
+          <Suspense fallback={null}>
+            <LanguageSwitcher />
+          </Suspense>
         </div>
       </header>
 

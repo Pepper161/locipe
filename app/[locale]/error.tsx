@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useRouter } from '@/i18n/navigation'
 import { Button } from '@/components/ui/button'
 
 export default function GlobalError({
@@ -12,15 +13,14 @@ export default function GlobalError({
   reset: () => void
 }) {
   const t = useTranslations('errorPage')
-  const locale = useLocale()
+  const router = useRouter()
 
   useEffect(() => {
     console.error('App Router boundary error:', error)
   }, [error])
 
   const handleGoHome = () => {
-    const target = locale === 'en' ? '/' : `/${locale}`
-    window.location.replace(target)
+    router.push('/')
   }
 
   return (

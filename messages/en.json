@@ -12,7 +12,7 @@
     "ja": "日本語"
   },
   "home": {
-    "heroTitle": "Discover <highlight>Local Recipes</highlight><br/>from unfamiliar ingredients",
+    "heroTitle": "Discover <highlight>Local Recipes</highlight><br></br>from unfamiliar ingredients",
     "heroSubtitle": "Snap a photo of any ingredient and get traditional local recipes instantly.",
     "locationButtonIdle": "Use my location as a hint",
     "locationButtonLoading": "Fetching location...",

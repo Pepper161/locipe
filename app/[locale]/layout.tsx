@@ -10,7 +10,7 @@ type LocaleLayoutProps = {
 
 export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
   const { locale } = await params
-  const messages = await getMessages({ locale })
+  const messages = await getMessages()
 
   return (
     <html lang={locale}>

@@ -1,6 +1,7 @@
+import { Suspense } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
+import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
@@ -114,7 +115,9 @@ export default async function ResultsPage({ searchParams }: ResultsPageProps) {
               Locipe
             </span>
           </Link>
-          <LanguageSwitcher />
+          <Suspense fallback={null}>
+            <LanguageSwitcher />
+          </Suspense>
         </div>
       </header>
 

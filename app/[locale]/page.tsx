@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { MapPin } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
+import { useRouter } from '@/i18n/navigation'
 import toast, { Toaster } from 'react-hot-toast'
 import { ImageUpload } from '@/components/image-upload'
 import { Button } from '@/components/ui/button'
@@ -98,10 +98,9 @@ export default function Home() {
         searchParams.set('candidates', candidates.join(','))
       }
 
-      const localePrefix = locale === 'en' ? '' : `/${locale}`
       const targetPath = searchParams.toString()
-        ? `${localePrefix}/results?${searchParams.toString()}`
-        : `${localePrefix}/results`
+        ? `/results?${searchParams.toString()}`
+        : '/results'
 
       router.push(targetPath)
     } catch (error) {
@@ -192,6 +191,7 @@ export default function Home() {
                 highlight: (chunks) => (
                   <span style={{ color: '#E87722' }}>{chunks}</span>
                 ),
+                br: () => <br />,
               })}
             </h2>
             <p className="text-base md:text-lg" style={{ color: '#666' }}>
