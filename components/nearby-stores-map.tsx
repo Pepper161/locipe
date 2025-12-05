@@ -74,7 +74,7 @@ export function NearbyStoresMap({
       lat: latitude / storesWithLocation.length,
       lng: longitude / storesWithLocation.length,
     }
-  }, [storesWithLocation])
+  }, [storesWithLocation, userLocation])
 
   if (!apiKey || !mapCenter) {
     return null

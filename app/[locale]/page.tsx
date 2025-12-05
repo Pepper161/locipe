@@ -35,10 +35,13 @@ export default function Home() {
         formData.append('longitude', String(location.longitude))
       }
 
-      const response = await fetch('/api/identify-ingredient', {
-        method: 'POST',
-        body: formData,
-      })
+      const response = await fetch(
+        `/api/identify-ingredient?locale=${encodeURIComponent(locale)}`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      )
 
       if (!response.ok) {
         throw new Error(tHome('toasts.identifyFailed'))

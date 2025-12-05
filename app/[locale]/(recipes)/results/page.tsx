@@ -5,10 +5,12 @@ import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
+import { ensureLocale } from '@/lib/request-locale'
 
 type SearchParamsInit = Record<string, string | string[] | undefined>
 
 type ResultsPageProps = {
+  params: { locale: string } | Promise<{ locale: string }>
   searchParams?: SearchParamsInit | Promise<SearchParamsInit>
 }
 
@@ -57,20 +59,29 @@ function renderSpiceIcons(level: number) {
   return '🌶'.repeat(capped)
 }
 
-export default async function ResultsPage({ searchParams }: ResultsPageProps) {
+export default async function ResultsPage({
+  params,
+  searchParams,
+}: ResultsPageProps) {
   const t = await getTranslations('results')
   const tCommon = await getTranslations('common')
+
+  const resolvedParamsObj =
+    params && typeof params === 'object' && 'then' in params
+      ? await params
+      : params
 
   const resolvedParams =
     typeof searchParams === 'object' && searchParams && 'then' in searchParams
       ? await searchParams
       : searchParams
 
+  const locale = ensureLocale(resolvedParamsObj?.locale)
   const candidateTerms = collectQueryTerms(resolvedParams)
   const hasQuery = candidateTerms.length > 0
 
   const { recipes, ingredients } = hasQuery
-    ? await findRecipesByIngredientTerms(candidateTerms)
+    ? await findRecipesByIngredientTerms(candidateTerms, 4, locale)
     : { recipes: [], ingredients: [] }
 
   const fallbackIngredient = tCommon('ingredientFallback')

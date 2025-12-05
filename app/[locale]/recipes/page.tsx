@@ -46,7 +46,9 @@ function RecipesContent() {
     const fetchRecipes = async () => {
       try {
         const response = await fetch(
-          `/api/recipes/search?ingredient=${encodeURIComponent(ingredient)}`
+          `/api/recipes/search?ingredient=${encodeURIComponent(
+            ingredient
+          )}&locale=${encodeURIComponent(locale)}`
         )
 
         if (!response.ok) {

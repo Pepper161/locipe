@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
+import { resolveRequestLocale } from '@/lib/request-locale'
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,7 +15,12 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const { recipes } = await findRecipesByIngredientTerms([ingredientName])
+    const locale = await resolveRequestLocale(request)
+    const { recipes } = await findRecipesByIngredientTerms(
+      [ingredientName],
+      4,
+      locale
+    )
 
     if (recipes.length === 0) {
       return NextResponse.json({

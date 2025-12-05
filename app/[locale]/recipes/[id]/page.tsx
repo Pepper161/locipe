@@ -12,9 +12,9 @@ import { Badge } from '@/components/ui/badge'
 import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { NearbyStoresMap } from '@/components/nearby-stores-map'
-import type { NearbyStore, RecipeWithIngredients } from '@/lib/types'
+import type { LocalizedRecipe, NearbyStore } from '@/lib/types'
 
-type RecipeDetail = RecipeWithIngredients
+type RecipeDetail = LocalizedRecipe
 type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
 
 export default function RecipeDetailPage() {
@@ -55,7 +55,9 @@ export default function RecipeDetailPage() {
           throw new Error(t('toasts.missingId'))
         }
 
-        const response = await fetch(`/api/recipes/${recipeId}`)
+        const response = await fetch(
+          `/api/recipes/${recipeId}?locale=${encodeURIComponent(locale)}`
+        )
 
         if (!response.ok) {
           throw new Error(t('toasts.fetchFailed'))
@@ -79,7 +81,7 @@ export default function RecipeDetailPage() {
       toast.error(t('toasts.invalidId'))
       router.push('/')
     }
-  }, [recipeId, router, t])
+  }, [locale, recipeId, router, t])
 
   if (isLoading) {
     return (
