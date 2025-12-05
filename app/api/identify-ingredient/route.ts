@@ -129,6 +129,7 @@ export async function POST(request: NextRequest) {
     }
 
     const locale = await resolveRequestLocale(request)
+    const isJapaneseLocale = locale === 'ja'
     const formData = await request.formData()
     const image = formData.get('image') as File | null
     const hints = formData.get('hints') as string | null
@@ -171,15 +172,16 @@ Instructions:
    - Common misspellings or alternative spellings
    - Japanese katakana names and translations (e.g., "オクラ", "okura")
 5. Confidence should be 0.8+ only if you're very certain
-6. Description should focus on visual characteristics (color, shape, texture)
+6. Provide BOTH English and Japanese visual descriptions (30-50 characters each) focusing on color, shape, and texture
 
 Output ONLY valid JSON in this exact format:
 {
   "ingredientName": "primary english name in lowercase",
   "ingredientNameJa": "日本語名",
+  "descriptionEn": "English description (30-50 characters)",
+  "descriptionJa": "日本語の説明（30〜50文字）",
   "confidence": 0.95,
   "alternatives": ["alternative1", "alternative2", "alternative3", "カタカナ名"],
-  "description": "Visual description in Japanese (30-50 characters)"
 }
 
 CRITICAL:
@@ -215,14 +217,28 @@ CRITICAL:
       )
     }
 
-    const candidates = buildCandidateSet(ingredientData)
+    const localizedDescription =
+      isJapaneseLocale
+        ? ingredientData.descriptionJa ??
+          ingredientData.descriptionEn ??
+          ingredientData.description
+        : ingredientData.descriptionEn ??
+          ingredientData.descriptionJa ??
+          ingredientData.description
+
+    const normalizedGeminiData: GeminiIngredientResponse = {
+      ...ingredientData,
+      description: localizedDescription ?? ingredientData.description,
+    }
+
+    const candidates = buildCandidateSet(normalizedGeminiData)
     const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
     const localizedRecipes = localizeRecipes(recipes, locale)
 
     return NextResponse.json({
-      ingredientName: ingredient?.name ?? ingredientData.ingredientName,
+      ingredientName: ingredient?.name ?? normalizedGeminiData.ingredientName,
       ingredient,
-      gemini: ingredientData,
+      gemini: normalizedGeminiData,
       recipes: localizedRecipes,
     })
   } catch (error) {
