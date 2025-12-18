@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState, type ChangeEvent } from 'react'
 import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
 import { Upload, X, Loader2 } from 'lucide-react'
@@ -17,18 +17,23 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [hints, setHints] = useState('')
   const t = useTranslations('imageUpload')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleFileSelection = useCallback((file: File) => {
+    setSelectedFile(file)
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      setPreview(reader.result as string)
+    }
+    reader.readAsDataURL(file)
+  }, [])
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
-      setSelectedFile(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setPreview(reader.result as string)
-      }
-      reader.readAsDataURL(file)
+      handleFileSelection(file)
     }
-  }, [])
+  }, [handleFileSelection])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -49,31 +54,63 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
     setPreview(null)
     setSelectedFile(null)
     setHints('')
+    // Clear input value to allow re-selecting the same file
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) {
+      handleFileSelection(file)
+    }
   }
 
   return (
     <div className="w-full space-y-4">
       {!preview ? (
-        <div
-          {...getRootProps()}
-          className={`rounded-2xl p-16 text-center cursor-pointer transition-all ${
-            isDragActive ? 'scale-[0.98]' : ''
-          } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-          style={{
-            backgroundColor: '#F5EFE6',
-            border: 'none'
-          }}
-        >
-          <input {...getInputProps()} />
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
-              <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
-            </div>
-            <div className="space-y-1">
-              <p className="text-base font-medium" style={{ color: '#E87722' }}>
-                {t('prompt')}
-              </p>
-              <p className="text-xs text-muted-foreground">{t('photoHelper')}</p>
+        <div>
+          {/* Hidden file input with camera support */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleInputChange}
+            className="hidden"
+          />
+
+          {/* Single upload area that supports click, drag & drop */}
+          <div
+            {...getRootProps()}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleUploadClick()
+            }}
+            className={`rounded-2xl p-16 text-center cursor-pointer transition-all ${
+              isDragActive ? 'scale-[0.98]' : ''
+            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+            style={{
+              backgroundColor: '#F5EFE6',
+              border: 'none'
+            }}
+          >
+            <input {...getInputProps()} style={{ display: 'none' }} />
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
+                <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
+              </div>
+              <div className="space-y-1">
+                <p className="text-base font-medium" style={{ color: '#E87722' }}>
+                  {t('prompt')}
+                </p>
+                <p className="text-xs text-muted-foreground">{t('photoHelper')}</p>
+              </div>
             </div>
           </div>
         </div>
