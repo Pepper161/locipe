@@ -40,7 +40,16 @@
     "loadingButton": "食材を識別中...",
     "previewAlt": "アップロード画像",
     "removeImage": "画像を削除",
-    "photoHelper": "タップまたはドラッグ＆ドロップで1枚の写真をアップロードしてください。"
+    "photoHelper": "カメラで撮影するかギャラリーから選択（ドラッグ＆ドロップも可）",
+    "cameraButton": "カメラで撮影",
+    "galleryButton": "ギャラリーから選択",
+    "cameraCancel": "キャンセル",
+    "cameraStarting": "カメラを起動しています...",
+    "cameraHelper": "食材を映したらシャッターを押してください。",
+    "cameraCapture": "シャッター",
+    "cameraSwitch": "カメラを切り替える",
+    "cameraFileFallback": "ファイルを選択",
+    "cameraError": "カメラの利用を許可するか、写真を選択してください。"
   },
   "results": {
     "title": "{ingredient}のレシピ候補",
