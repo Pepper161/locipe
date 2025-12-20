@@ -267,7 +267,40 @@ export default function Home() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <ClientErrorNotice />
-      <Toaster position="top-center" />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          success: {
+            duration: 5000,
+            style: {
+              background: '#10B981',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#10B981',
+            },
+          },
+          error: {
+            duration: 6000,
+            style: {
+              background: '#EF4444',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#EF4444',
+            },
+          },
+        }}
+      />
       
       {isLoading && (
         <UploadProgress progress={uploadProgress} currentStep={currentStep} />
