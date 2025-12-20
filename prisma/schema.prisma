@@ -40,6 +40,15 @@ model Recipe {
   // レシピについたレビュー
   reviews   Review[]
 
+  // AI生成・検証関連
+  status              String    @default("DRAFT") // DRAFT, APPROVED, NEEDS_REVIEW, REJECTED
+  qualityScore        Int?                        // Claude評価スコア (0-100)
+  reviewMetadata      Json?                       // Claude検証の詳細結果
+  generationMetadata  Json?                       // Gemini生成時のメタデータ
+  imagePrompt         String?                     // 画像生成用プロンプト
+  imageStatus         String?                     // 画像生成ステータス
+  imageError          String?                     // 画像生成エラー
+
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 }
@@ -60,6 +69,9 @@ model Ingredient {
 
   // レシピとの多対多
   recipeIngredients RecipeIngredient[]
+
+  // AI生成関連
+  status    String    @default("DRAFT") // DRAFT, APPROVED
 
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt

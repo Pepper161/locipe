@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
 import type { RecipeWithIngredients } from '../types'
+import { reviewRecipeWithClaude } from './reviewRecipe'
 
 type DraftParams = {
   ingredientName: string
@@ -12,6 +13,7 @@ type DraftParams = {
   locationHint?: string | null
   apiKey: string
   model: string
+  claudeApiKey?: string  // Claude API key for review
 }
 
 type DraftRecipePayload = z.infer<typeof draftRecipeSchema>
@@ -197,6 +199,32 @@ export async function generateDraftRecipe(
     }
 
     const payload = parsed.data
+
+    // Claude検証（APIキーが提供されている場合）
+    let reviewResult = null
+    let recipeStatus = CONTENT_STATUS_DRAFT
+    let qualityScore = null
+
+    if (params.claudeApiKey) {
+      try {
+        reviewResult = await reviewRecipeWithClaude(payload, params.claudeApiKey)
+        qualityScore = reviewResult.qualityScore
+
+        // スコアに基づいてステータスを決定
+        if (!reviewResult.approved || reviewResult.qualityScore < 60) {
+          recipeStatus = 'REJECTED'
+        } else if (reviewResult.qualityScore >= 80) {
+          recipeStatus = 'APPROVED'
+        } else {
+          recipeStatus = 'NEEDS_REVIEW'
+        }
+
+        console.log(`[Claude Review] ${payload.recipe.title}: ${recipeStatus} (${qualityScore}/100)`)
+      } catch (error) {
+        console.error('[Claude Review] Failed, proceeding with DRAFT status:', error)
+      }
+    }
+
     const descriptionWithSuffix = payload.recipe.description.endsWith(
       DESCRIPTION_SUFFIX
     )
@@ -253,7 +281,9 @@ export async function generateDraftRecipe(
         instructions,
         instructionsEn: instructions,
         instructionsJa: instructions,
-        status: CONTENT_STATUS_DRAFT,
+        status: recipeStatus,
+        qualityScore,
+        reviewMetadata: reviewResult ? (reviewResult as unknown as Prisma.JsonObject) : null,
         generationMetadata,
         imagePrompt: payload.imagePrompt,
         recipeIngredients: {
