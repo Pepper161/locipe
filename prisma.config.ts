@@ -1,9 +1,9 @@
 import { config } from 'dotenv'
 import { defineConfig, env } from 'prisma/config'
 
-// Load .env.local first, then .env as fallback
-config({ path: '.env.local' })
+// Load .env first, then .env.local with override=true to prioritize local
 config()
+config({ path: '.env.local', override: true })
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

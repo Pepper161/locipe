@@ -47,3 +47,9 @@ claude.md
 .claude/
 /app/generated/prisma
 AGENTS.md
+
+# test scripts (local development only)
+test-*.ts
+test-*.log
+view-*.sh
+view-*.ts

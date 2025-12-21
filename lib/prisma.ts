@@ -13,13 +13,15 @@ if (!globalForPrisma.pool) {
   const connectionString = process.env.locipe_POSTGRES_URL_NON_POOLING
   if (connectionString) {
     const url = new URL(connectionString)
+    // Determine if SSL should be used based on URL or environment
+    const requireSSL = url.searchParams.get('sslmode') !== 'disable' && url.hostname !== 'localhost'
     globalForPrisma.pool = new Pool({
       host: url.hostname,
       port: parseInt(url.port),
       user: url.username,
       password: url.password,
       database: url.pathname.slice(1),
-      ssl: { rejectUnauthorized: false },
+      ssl: requireSSL ? { rejectUnauthorized: false } : false,
     })
   }
 }
