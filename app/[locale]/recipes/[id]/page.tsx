@@ -115,7 +115,7 @@ export default function RecipeDetailPage() {
     if (!recipeId) return
     if (pollAttemptsRef.current >= 10) {
       setImageStatus('FAILED')
-      setImageError('Image generation timed out')
+      setImageError(tCommon('imageGenerationTimeout'))
       return
     }
 
@@ -143,10 +143,10 @@ export default function RecipeDetailPage() {
       } catch (error) {
         console.error('Image polling error', error)
         setImageStatus('FAILED')
-        setImageError('Image generation failed')
+        setImageError(tCommon('imageGenerationFailed'))
       }
     }, 3000)
-  }, [applyImageStatus, recipeId])
+  }, [applyImageStatus, recipeId, tCommon])
 
   const triggerImageGeneration = useCallback(() => {
     if (!recipeId) return
@@ -175,12 +175,12 @@ export default function RecipeDetailPage() {
     } catch (error) {
       console.error('Image generation trigger error', error)
       setImageStatus('FAILED')
-      setImageError('Image generation failed')
+      setImageError(tCommon('imageGenerationFailed'))
     }
     }
 
     void run()
-  }, [applyImageStatus, recipeId, startPollingImage])
+  }, [applyImageStatus, recipeId, startPollingImage, tCommon])
 
   useEffect(() => {
     if (!recipeId) return
@@ -222,6 +222,7 @@ export default function RecipeDetailPage() {
   }
 
   const adjustedServings = recipe.baseServings * servingMultiplier
+  const imageErrorMessage = imageError ?? tCommon('imageGenerationFailed')
 
   const adjustAmount = (amount?: number | null, unit?: string | null) => {
     if (amount == null) {
@@ -249,7 +250,7 @@ export default function RecipeDetailPage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ latitude, longitude }),
+        body: JSON.stringify({ latitude, longitude, locale }),
       })
 
       if (!response.ok) {
@@ -352,7 +353,7 @@ export default function RecipeDetailPage() {
             ) : imageStatus === 'PENDING' ? (
               <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">
                 <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
-                <span>Generating image...</span>
+                <span>{tCommon('imageGenerating')}</span>
               </div>
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-gray-500">
@@ -361,8 +362,8 @@ export default function RecipeDetailPage() {
             )}
           </div>
 
-          {imageError && imageStatus === 'FAILED' && (
-            <p className="text-sm text-red-600">{imageError}</p>
+          {imageStatus === 'FAILED' && (
+            <p className="text-sm text-red-600">{imageErrorMessage}</p>
           )}
 
           <div className="space-y-4">

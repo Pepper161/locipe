@@ -4,7 +4,10 @@
     "ingredientFallback": "食材",
     "regionLabel": "{region}の料理",
     "findAnother": "別の食材を探す",
-    "imagePlaceholder": "画像準備中"
+    "imagePlaceholder": "画像準備中",
+    "imageGenerating": "?????...",
+    "imageGenerationFailed": "?????????????",
+    "imageGenerationTimeout": "????????????????"
   },
   "language": {
     "label": "言語",

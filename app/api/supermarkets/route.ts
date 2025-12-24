@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import type { NearbyStore } from '@/lib/types'
+import { ensureLocale } from '@/lib/request-locale'
 
 type PlacesResponse = {
   places?: Array<{
@@ -40,7 +41,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { latitude, longitude } = await request.json()
+    const { latitude, longitude, locale } = await request.json()
+    const resolvedLocale = ensureLocale(locale)
+    const languageCode = resolvedLocale === 'ja' ? 'ja' : 'en'
 
     if (
       typeof latitude !== 'number' ||
@@ -63,7 +66,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         textQuery: 'mart',
-        languageCode: 'en',
+        languageCode,
         pageSize: 5,
         locationBias: {
           circle: {
