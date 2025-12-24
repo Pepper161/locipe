@@ -120,7 +120,21 @@ export default function Home() {
 
       const [response] = await Promise.all([apiPromise, progressPromise])
 
-      type IdentifyResponse = { recipes?: unknown[] } & Record<string, unknown>
+      type IdentifyGemini = {
+        ingredientName?: string
+        ingredientNameJa?: string
+        alternatives?: string[]
+        description?: string
+        descriptionJa?: string
+        descriptionEn?: string
+        confidence?: number
+      }
+      type IdentifyResponse = {
+        ingredient?: { name?: string }
+        ingredientName?: string
+        gemini?: IdentifyGemini
+        recipes?: unknown[]
+      }
       let data: IdentifyResponse | null = null
       try {
         data = (await response.json()) as IdentifyResponse
