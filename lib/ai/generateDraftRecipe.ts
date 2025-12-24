@@ -12,6 +12,7 @@ type DraftParams = {
   locationHint?: string | null
   apiKey: string
   model: string
+  skipCache?: boolean
 }
 
 type DraftRecipePayload = z.infer<typeof draftRecipeSchema>
@@ -191,8 +192,10 @@ export async function generateDraftRecipe(
     const ingredientName = params.ingredientName.trim()
     if (!ingredientName) return null
 
-    const cached = await findRecentDraft(ingredientName)
-    if (cached) return cached
+    if (!params.skipCache) {
+      const cached = await findRecentDraft(ingredientName)
+      if (cached) return cached
+    }
 
     const prompt = buildPrompt(ingredientName, params.hints, params.locationHint)
     const genAI = new GoogleGenerativeAI(params.apiKey)

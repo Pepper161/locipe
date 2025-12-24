@@ -203,6 +203,7 @@ async function generateDraftRecipes({
   locationHint,
   apiKey,
   model,
+  skipCache,
 }: {
   count: number
   ingredientName: string
@@ -210,6 +211,7 @@ async function generateDraftRecipes({
   locationHint: string
   apiKey: string
   model: string
+  skipCache?: boolean
 }) {
   const drafts: RecipeWithIngredients[] = []
   for (let i = 0; i < count; i += 1) {
@@ -219,6 +221,7 @@ async function generateDraftRecipes({
       locationHint,
       apiKey,
       model,
+      skipCache,
     })
     if (draft) {
       drafts.push(draft)
@@ -231,7 +234,7 @@ export async function POST(request: NextRequest) {
   try {
     const locale = await resolveRequestLocale(request)
     const isJapaneseLocale = locale === 'ja'
-    const buildFallbackResponse = async (errorMessage: string) => {
+    const buildFallbackResponse = async (errorMessage: string, status = 500) => {
       const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
       const localizedFallback = localizeRecipes(fallbackRecipes, locale)
       return NextResponse.json({
@@ -240,12 +243,13 @@ export async function POST(request: NextRequest) {
         ingredient: null,
         gemini: null,
         recipes: localizedFallback,
-      })
+      }, { status })
     }
 
     if (!apiKey) {
       return buildFallbackResponse(
-        'Gemini APIa,-a??a?O?"-?rsa?a,Oa??a?,a?_a?>a,"'
+        'Gemini APIa,-a??a?O?"-?rsa?a,Oa??a?,a?_a?>a,"',
+        500
       )
     }
 
@@ -257,7 +261,8 @@ export async function POST(request: NextRequest) {
 
     if (!image) {
       return buildFallbackResponse(
-        '画像がアップロードされていません'
+        '画像がアップロードされていません',
+        400
       )
     }
 
@@ -330,7 +335,8 @@ CRITICAL:
     } catch (parseError) {
       console.error('Gemini response parse error:', parseError, text)
       return buildFallbackResponse(
-        'AIレスポンスの解析に失敗しました。もう一度お試しください。'
+        'AIレスポンスの解析に失敗しました。もう一度お試しください。',
+        502
       )
     }
 
@@ -368,6 +374,7 @@ CRITICAL:
             locationHint,
             apiKey,
             model: geminiModel,
+            skipCache: true,
           })
         : []
 
@@ -424,7 +431,8 @@ CRITICAL:
       ingredient: null,
       gemini: null,
       recipes: localizedFallback,
-    })
+    }, { status: 500 })
   }
 }
+
 
