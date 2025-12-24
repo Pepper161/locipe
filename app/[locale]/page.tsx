@@ -120,11 +120,17 @@ export default function Home() {
 
       const [response] = await Promise.all([apiPromise, progressPromise])
 
-      if (!response.ok) {
+      let data: any = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
+      }
+
+      if (!response.ok && !(Array.isArray(data?.recipes) && data.recipes.length > 0)) {
         throw new Error(tHome('toasts.identifyFailed'))
       }
 
-      const data = await response.json()
       setTargetProgress(70)
       await waitForProgress(70)
 
