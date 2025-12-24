@@ -120,9 +120,10 @@ export default function Home() {
 
       const [response] = await Promise.all([apiPromise, progressPromise])
 
-      let data: any = null
+      type IdentifyResponse = { recipes?: unknown[] } & Record<string, unknown>
+      let data: IdentifyResponse | null = null
       try {
-        data = await response.json()
+        data = (await response.json()) as IdentifyResponse
       } catch {
         data = null
       }
