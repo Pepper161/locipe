@@ -29,16 +29,21 @@ const CONTENT_STATUS_DRAFT = 'DRAFT' as const
 
 const draftRecipeSchema = z.object({
   recipe: z.object({
-    title: z.string().min(1),
-    description: z.string().min(1),
+    titleEn: z.string().min(1),
+    titleJa: z.string().min(1),
+    descriptionEn: z.string().min(1),
+    descriptionJa: z.string().min(1),
     region: z.literal('Malaysia'),
-    servings: z.number().int().positive(),
+    servings: z.literal(1),
     ingredients: z
       .array(
         z.object({
-          name: z.string().min(1),
-          quantity: z.string().min(1),
-          notes: z.string().optional().nullable(),
+          nameEn: z.string().min(1),
+          nameJa: z.string().min(1),
+          quantityEn: z.string().min(1),
+          quantityJa: z.string().min(1),
+          notesEn: z.string().optional().nullable(),
+          notesJa: z.string().optional().nullable(),
         })
       )
       .min(1),
@@ -46,12 +51,15 @@ const draftRecipeSchema = z.object({
       .array(
         z.object({
           order: z.number().int().positive(),
-          text: z.string().min(1),
+          textEn: z.string().min(1),
+          textJa: z.string().min(1),
         })
       )
       .min(1),
-    safetyNotes: z.array(z.string().min(1)).min(1),
-    tags: z.array(z.string().min(1)).min(1),
+    safetyNotesEn: z.array(z.string().min(1)).min(1),
+    safetyNotesJa: z.array(z.string().min(1)).min(1),
+    tagsEn: z.array(z.string().min(1)).min(1),
+    tagsJa: z.array(z.string().min(1)).min(1),
   }),
   imagePrompt: z.string().min(1),
 })
@@ -66,18 +74,29 @@ function buildPrompt(
 Return ONLY JSON with this shape (no code fences):
 {
   "recipe": {
-    "title": "string",
-    "description": "string (must mention it's inspired/local-style, not guaranteed traditional)",
+    "titleEn": "string",
+    "titleJa": "string",
+    "descriptionEn": "string (must mention it's inspired/local-style, not guaranteed traditional)",
+    "descriptionJa": "string (Japanese version of descriptionEn)",
     "region": "Malaysia",
-    "servings": 2,
+    "servings": 1,
     "ingredients": [
-      { "name": "string", "quantity": "string", "notes": "string?" }
+      {
+        "nameEn": "string",
+        "nameJa": "string",
+        "quantityEn": "string",
+        "quantityJa": "string",
+        "notesEn": "string?",
+        "notesJa": "string?"
+      }
     ],
     "steps": [
-      { "order": 1, "text": "string" }
+      { "order": 1, "textEn": "string", "textJa": "string" }
     ],
-    "safetyNotes": ["string"],
-    "tags": ["string"]
+    "safetyNotesEn": ["string"],
+    "safetyNotesJa": ["string"],
+    "tagsEn": ["string"],
+    "tagsJa": ["string"]
   },
   "imagePrompt": "English appetizing plated food photo prompt at 45-degree angle on clean background"
 }
@@ -85,7 +104,7 @@ Return ONLY JSON with this shape (no code fences):
 Main ingredient: ${ingredientName}
 User hints: ${hints || 'none'}
 Location hint: ${locationHint || 'none'}
-Rules: concise steps, include heating/allergy/hygiene in safetyNotes, servings=2, output JSON only.`
+Rules: concise steps, include heating/allergy/hygiene in safetyNotes, servings=1, output JSON only.`
 }
 
 function extractText(result: GenResult | null | undefined): string | null {
@@ -148,11 +167,14 @@ async function findRecentDraft(ingredientName: string) {
   }) as unknown as Promise<RecipeWithIngredients | null>
 }
 
-function buildInstructions(steps: DraftRecipePayload['recipe']['steps']) {
+function buildInstructions(
+  steps: DraftRecipePayload['recipe']['steps'],
+  field: 'textEn' | 'textJa'
+) {
   return steps
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((step) => `${step.order}. ${step.text}`)
+    .map((step) => `${step.order}. ${step[field]}`)
     .join('\n')
 }
 
@@ -197,21 +219,28 @@ export async function generateDraftRecipe(
     }
 
     const payload = parsed.data
-    const descriptionWithSuffix = payload.recipe.description.endsWith(
+    const descriptionEnWithSuffix = payload.recipe.descriptionEn.endsWith(
       DESCRIPTION_SUFFIX
     )
-      ? payload.recipe.description
-      : `${payload.recipe.description}${DESCRIPTION_SUFFIX}`
+      ? payload.recipe.descriptionEn
+      : `${payload.recipe.descriptionEn}${DESCRIPTION_SUFFIX}`
+    const descriptionJaWithSuffix = payload.recipe.descriptionJa.endsWith(
+      DESCRIPTION_SUFFIX
+    )
+      ? payload.recipe.descriptionJa
+      : `${payload.recipe.descriptionJa}${DESCRIPTION_SUFFIX}`
 
     const primaryIngredient = await findOrCreateIngredient(ingredientName)
     const ingredients = await Promise.all(
-      payload.recipe.ingredients.map((item) => findOrCreateIngredient(item.name))
+      payload.recipe.ingredients.map((item) =>
+        findOrCreateIngredient(item.nameEn)
+      )
     )
 
     const recipeIngredientMap = new Map<number, { note: string }>()
     payload.recipe.ingredients.forEach((item, index) => {
       const ing = ingredients[index]
-      const note = buildNote(item.quantity, item.notes)
+      const note = buildNote(item.quantityEn, item.notesEn)
       recipeIngredientMap.set(ing.id, { note })
     })
 
@@ -219,40 +248,43 @@ export async function generateDraftRecipe(
       recipeIngredientMap.set(primaryIngredient.id, {
         note: payload.recipe.ingredients[0]
           ? buildNote(
-            payload.recipe.ingredients[0].quantity,
-            payload.recipe.ingredients[0].notes
-          )
+              payload.recipe.ingredients[0].quantityEn,
+              payload.recipe.ingredients[0].notesEn
+            )
           : 'Main ingredient',
       })
     }
 
-    const instructions = buildInstructions(payload.recipe.steps)
+    const instructionsEn = buildInstructions(payload.recipe.steps, 'textEn')
+    const instructionsJa = buildInstructions(payload.recipe.steps, 'textJa')
     const generationMetadata: Prisma.JsonObject = {
       prompt: prompt.length > 2000 ? `${prompt.slice(0, 2000)}...` : prompt,
       model: params.model,
       sourceIngredient: ingredientName,
       region: payload.recipe.region,
-      safetyNotes: payload.recipe.safetyNotes,
-      tags: payload.recipe.tags,
+      safetyNotesEn: payload.recipe.safetyNotesEn,
+      safetyNotesJa: payload.recipe.safetyNotesJa,
+      tagsEn: payload.recipe.tagsEn,
+      tagsJa: payload.recipe.tagsJa,
     }
     if (params.hints) generationMetadata.hints = params.hints
     if (params.locationHint) generationMetadata.locationHint = params.locationHint
 
     const created = await prisma.recipe.create({
       data: {
-        name: payload.recipe.title,
-        nameEn: payload.recipe.title,
-        nameJa: payload.recipe.title,
-        description: descriptionWithSuffix,
-        descriptionEn: descriptionWithSuffix,
-        descriptionJa: descriptionWithSuffix,
+        name: payload.recipe.titleEn,
+        nameEn: payload.recipe.titleEn,
+        nameJa: payload.recipe.titleJa,
+        description: descriptionEnWithSuffix,
+        descriptionEn: descriptionEnWithSuffix,
+        descriptionJa: descriptionJaWithSuffix,
         imageUrl: null,
-        baseServings: payload.recipe.servings,
+        baseServings: 1,
         spiceLevel: 0,
         region: payload.recipe.region,
-        instructions,
-        instructionsEn: instructions,
-        instructionsJa: instructions,
+        instructions: instructionsEn,
+        instructionsEn,
+        instructionsJa,
         status: CONTENT_STATUS_DRAFT,
         generationMetadata,
         imagePrompt: payload.imagePrompt,
