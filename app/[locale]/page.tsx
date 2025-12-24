@@ -17,6 +17,7 @@ export default function Home() {
   const locale = useLocale()
   const isJapaneseLocale = locale === 'ja'
   const tHome = useTranslations('home')
+  const tCommon = useTranslations('common')
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [targetProgress, setTargetProgress] = useState(0)
@@ -153,11 +154,15 @@ export default function Home() {
       setCurrentStep('searching')
       setTargetProgress(80)
 
+      const fallbackIngredient = tCommon('ingredientFallback')
       const matchedIngredient =
         data?.ingredient?.name ??
         data?.ingredientName ??
         data?.gemini?.ingredientName ??
-        data?.gemini?.alternatives?.[0]
+        data?.gemini?.alternatives?.[0] ??
+        (Array.isArray(data?.recipes) && data.recipes.length > 0
+          ? fallbackIngredient
+          : undefined)
 
       if (!matchedIngredient) {
         toast.error(tHome('toasts.missingResult'))
