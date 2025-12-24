@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { localizeRecipes } from '@/lib/recipes'
 import { resolveRequestLocale } from '@/lib/request-locale'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
+import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
 
 export const runtime = 'nodejs'
 
@@ -220,11 +221,11 @@ CRITICAL:
     const localizedDescription =
       isJapaneseLocale
         ? ingredientData.descriptionJa ??
-          ingredientData.descriptionEn ??
-          ingredientData.description
+        ingredientData.descriptionEn ??
+        ingredientData.description
         : ingredientData.descriptionEn ??
-          ingredientData.descriptionJa ??
-          ingredientData.description
+        ingredientData.descriptionJa ??
+        ingredientData.description
 
     const normalizedGeminiData: GeminiIngredientResponse = {
       ...ingredientData,
@@ -233,11 +234,38 @@ CRITICAL:
 
     const candidates = buildCandidateSet(normalizedGeminiData)
     const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
-    const localizedRecipes = localizeRecipes(recipes, locale)
+
+    let recipesForResponse: RecipeWithIngredients[] = recipes
+    let resolvedIngredient: Ingredient | null = ingredient
+
+    if (recipes.length === 0) {
+      const draftRecipe = await generateDraftRecipe({
+        ingredientName: normalizedGeminiData.ingredientName,
+        hints,
+        locationHint,
+        apiKey,
+        model: geminiModel,
+      })
+
+      if (draftRecipe) {
+        recipesForResponse = [draftRecipe]
+        const draftPrimaryIngredient =
+          draftRecipe.recipeIngredients.find(
+            (item) =>
+              item.ingredient.name.trim().toLowerCase() ===
+              normalizedGeminiData.ingredientName.trim().toLowerCase()
+          )?.ingredient ?? draftRecipe.recipeIngredients[0]?.ingredient
+
+        resolvedIngredient = (resolvedIngredient ?? draftPrimaryIngredient ?? null) as Ingredient | null
+      }
+    }
+
+    const localizedRecipes = localizeRecipes(recipesForResponse, locale)
 
     return NextResponse.json({
-      ingredientName: ingredient?.name ?? normalizedGeminiData.ingredientName,
-      ingredient,
+      ingredientName:
+        resolvedIngredient?.name ?? normalizedGeminiData.ingredientName,
+      ingredient: resolvedIngredient,
       gemini: normalizedGeminiData,
       recipes: localizedRecipes,
     })
