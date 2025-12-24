@@ -25,6 +25,7 @@ type GenResult = {
 }
 
 const DESCRIPTION_SUFFIX = ' (AI Generated Draft)'
+const DESCRIPTION_SUFFIX_JA = '（AI生成の下書き）'
 const CACHE_WINDOW_MS = 24 * 60 * 60 * 1000
 const CONTENT_STATUS_DRAFT = 'DRAFT' as const
 
@@ -228,10 +229,10 @@ export async function generateDraftRecipe(
       ? payload.recipe.descriptionEn
       : `${payload.recipe.descriptionEn}${DESCRIPTION_SUFFIX}`
     const descriptionJaWithSuffix = payload.recipe.descriptionJa.endsWith(
-      DESCRIPTION_SUFFIX
+      DESCRIPTION_SUFFIX_JA
     )
       ? payload.recipe.descriptionJa
-      : `${payload.recipe.descriptionJa}${DESCRIPTION_SUFFIX}`
+      : `${payload.recipe.descriptionJa}${DESCRIPTION_SUFFIX_JA}`
 
     const primaryIngredient = await findOrCreateIngredient(ingredientName)
     const ingredients = await Promise.all(
