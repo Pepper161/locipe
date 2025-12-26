@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
 
     if (!apiKey) {
       return buildFallbackResponse(
-        'Gemini APIa,-a??a?O?"-?rsa?a,Oa??a?,a?_a?>a,"',
+        'Gemini APIキーが設定されていません',
         500
       )
     }

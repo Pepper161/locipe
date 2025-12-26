@@ -124,7 +124,13 @@ export async function generateRecipeImage({ recipeId }: Params) {
   })
 
   if (!recipe) return null
-  if (recipe.imageUrl || recipe.imageStatus === IMAGE_STATUS_READY) return recipe
+  if (
+    recipe.imageUrl ||
+    recipe.imageStatus === IMAGE_STATUS_READY ||
+    recipe.imageStatus === IMAGE_STATUS_PENDING
+  ) {
+    return recipe
+  }
 
   const apiKey = process.env.IMAGEN_API_KEY ?? process.env.GOOGLE_GEMINI_API_KEY
   if (!apiKey) {
