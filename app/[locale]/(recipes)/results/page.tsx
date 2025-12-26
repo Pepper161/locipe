@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import Image from 'next/image'
 import { getTranslations } from 'next-intl/server'
+import { Loader2 } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
@@ -285,6 +286,14 @@ export default async function ResultsPage({
                         className="object-cover"
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
                       />
+                    ) : recipe.imageStatus === 'PENDING' ? (
+                      <div
+                        className="flex h-full w-full items-center justify-center gap-2 text-sm"
+                        style={{ color: '#999' }}
+                      >
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>画像生成中...</span>
+                      </div>
                     ) : (
                       <div
                         className="flex h-full w-full items-center justify-center text-sm"

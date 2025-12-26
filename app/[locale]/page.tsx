@@ -17,6 +17,7 @@ export default function Home() {
   const locale = useLocale()
   const isJapaneseLocale = locale === 'ja'
   const tHome = useTranslations('home')
+  const tCommon = useTranslations('common')
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [targetProgress, setTargetProgress] = useState(0)
@@ -120,11 +121,32 @@ export default function Home() {
 
       const [response] = await Promise.all([apiPromise, progressPromise])
 
-      if (!response.ok) {
+      type IdentifyGemini = {
+        ingredientName?: string
+        ingredientNameJa?: string
+        alternatives?: string[]
+        description?: string
+        descriptionJa?: string
+        descriptionEn?: string
+        confidence?: number
+      }
+      type IdentifyResponse = {
+        ingredient?: { name?: string }
+        ingredientName?: string
+        gemini?: IdentifyGemini
+        recipes?: unknown[]
+      }
+      let data: IdentifyResponse | null = null
+      try {
+        data = (await response.json()) as IdentifyResponse
+      } catch {
+        data = null
+      }
+
+      if (!response.ok && !(Array.isArray(data?.recipes) && data.recipes.length > 0)) {
         throw new Error(tHome('toasts.identifyFailed'))
       }
 
-      const data = await response.json()
       setTargetProgress(70)
       await waitForProgress(70)
 
@@ -132,11 +154,15 @@ export default function Home() {
       setCurrentStep('searching')
       setTargetProgress(80)
 
+      const fallbackIngredient = tCommon('ingredientFallback')
       const matchedIngredient =
         data?.ingredient?.name ??
         data?.ingredientName ??
         data?.gemini?.ingredientName ??
-        data?.gemini?.alternatives?.[0]
+        data?.gemini?.alternatives?.[0] ??
+        (Array.isArray(data?.recipes) && data.recipes.length > 0
+          ? fallbackIngredient
+          : undefined)
 
       if (!matchedIngredient) {
         toast.error(tHome('toasts.missingResult'))

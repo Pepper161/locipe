@@ -2,6 +2,8 @@ import type {
   LocalizedRecipe,
   RecipeWithIngredients,
   SupportedLocale,
+  ContentStatus,
+  ImageStatus,
 } from './types'
 
 export const DEFAULT_LOCALE: SupportedLocale = 'en'
@@ -27,6 +29,13 @@ export function localizeRecipe(
     descriptionJa,
     instructionsEn,
     instructionsJa,
+    status = 'OFFICIAL' as ContentStatus,
+    generationMetadata = null,
+    imagePrompt = null,
+    imageStatus = 'NONE' as ImageStatus,
+    imageError = null,
+    imageGeneratedAt = null,
+    recipeIngredients,
     ...rest
   } = recipe
 
@@ -39,8 +48,27 @@ export function localizeRecipe(
     ? instructionsJa || instructions
     : instructionsEn || instructions
 
+  const localizedIngredients = recipeIngredients?.map((item) => {
+    const note = item.note
+    if (!note || !note.includes('||')) {
+      return item
+    }
+    const [enNote, jaNote] = note.split('||')
+    return {
+      ...item,
+      note: isJa ? (jaNote || enNote) : (enNote || jaNote),
+    }
+  })
+
   return {
     ...rest,
+    recipeIngredients: localizedIngredients ?? recipeIngredients,
+    status,
+    generationMetadata: generationMetadata ?? null,
+    imagePrompt: imagePrompt ?? null,
+    imageStatus,
+    imageError: imageError ?? null,
+    imageGeneratedAt: imageGeneratedAt ?? null,
     name: localizedName,
     description: localizedDescription ?? null,
     instructions: localizedInstructions,

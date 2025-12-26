@@ -3,16 +3,28 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
-// Parse connection string and add SSL configuration
-const connectionString = process.env.locipe_POSTGRES_URL_NON_POOLING;
-const url = new URL(connectionString!);
+// Parse connection string and add SSL configuration (local DB can skip SSL)
+const connectionString =
+  process.env.locipe_POSTGRES_URL_NON_POOLING ?? process.env.DATABASE_URL;
+
+if (!connectionString) {
+  throw new Error('Missing connection string for seeding');
+}
+
+const url = new URL(connectionString);
+const sslMode = url.searchParams.get('sslmode');
+const useSsl =
+  (sslMode && sslMode !== 'disable') ||
+  url.hostname.endsWith('supabase.co') ||
+  url.hostname.endsWith('supabase.net');
+
 const pool = new Pool({
   host: url.hostname,
   port: parseInt(url.port),
   user: url.username,
   password: url.password,
   database: url.pathname.slice(1),
-  ssl: { rejectUnauthorized: false },
+  ssl: useSsl ? { rejectUnauthorized: false } : undefined,
 });
 const adapter = new PrismaPg(pool);
 

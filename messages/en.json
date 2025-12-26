@@ -4,7 +4,10 @@
     "ingredientFallback": "Ingredient",
     "regionLabel": "{region} cuisine",
     "findAnother": "Find another ingredient",
-    "imagePlaceholder": "Image coming soon"
+    "imagePlaceholder": "Image coming soon",
+    "imageGenerating": "Generating image...",
+    "imageGenerationFailed": "Image generation failed.",
+    "imageGenerationTimeout": "Image generation timed out."
   },
   "language": {
     "label": "Language",

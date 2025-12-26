@@ -10,59 +10,80 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum ContentStatus {
+  OFFICIAL
+  DRAFT
+}
+
+enum ImageStatus {
+  NONE
+  PENDING
+  READY
+  FAILED
+}
+
 /// 料理レシピ
 model Recipe {
-  id          Int                 @id @default(autoincrement())
-  name        String              // レシピ名（例: "Okra Sambal"）
-  description String?             // ひとこと説明
-  imageUrl    String?             // 完成写真の URL（Supabase Storage 等）
-  nameEn      String              @default("")
-  nameJa      String              @default("")
-  descriptionEn String?
-  descriptionJa String?
+  id             Int            @id @default(autoincrement())
+  name           String         // レシピ名（例: "Okra Sambal"）
+  description    String?        // ひとこと説明
+  imageUrl       String?        // 完成写真の URL（Supabase Storage 等）
+  nameEn         String         @default("")
+  nameJa         String         @default("")
+  descriptionEn  String?
+  descriptionJa  String?
 
   // 基準となる人数（1人前であれば 1）
-  baseServings Int                @default(1)
+  baseServings   Int            @default(1)
 
   // 辛さレベル（0〜3 ぐらいを想定。フロントで 🌶 の数に変換）
-  spiceLevel  Int                 @default(0)
+  spiceLevel     Int            @default(0)
 
   // どの国・地域のレシピか（例: "MY", "JP", "TH" など）
-  region      String?             // ローカルフード判定や位置情報との紐づけ用
+  region         String?        // ローカルフード判定や位置情報との紐づけ用
 
   // 作り方の手順。Markdown でもプレーンテキストでも可
-  instructions String
-  instructionsEn String           @default("")
-  instructionsJa String           @default("")
+  instructions   String
+  instructionsEn String         @default("")
+  instructionsJa String         @default("")
 
-  // 多対多: レシピに紐づく「レシピ中の材料」
+  status             ContentStatus @default(OFFICIAL)
+  generationMetadata Json?
+  imagePrompt        String?
+  imageStatus        ImageStatus   @default(NONE)
+  imageError         String?
+  imageGeneratedAt   DateTime?
+
+  // レシピに紐づく「レシピ中の材料」
   recipeIngredients RecipeIngredient[]
   // レシピについたレビュー
-  reviews   Review[]
+  reviews           Review[]
 
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// 材料（食材）
 /// 画像認識の結果とマッチさせる対象
 model Ingredient {
-  id      Int                 @id @default(autoincrement())
+  id      Int      @id @default(autoincrement())
 
   // 代表名（例: "okra"）
   name    String
 
   // 別名やローカル名を配列で保持（例: ["lady's finger", "レディフィンガー"]）
-  aliases String[]            @default([])
+  aliases String[] @default([])
 
   // 材料の代表画像（一覧や詳細で表示する用）
-  imageUrl String?            // 例: Supabase Storage に保存した URL
+  imageUrl String? // 例: Supabase Storage に保存した URL
+
+  status ContentStatus @default(OFFICIAL)
 
   // レシピとの多対多
   recipeIngredients RecipeIngredient[]
 
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // 正規化後の name で一意にしたい場合などに利用
   @@unique([name])
@@ -76,16 +97,16 @@ model RecipeIngredient {
 
   // 基準人数（Recipe.baseServings）に対する量
   // 例: 100.0, 1.5 など。単位は unit で表現
-  amount       Float?
+  amount Float?
 
   // 単位（例: "g", "ml", "piece", "tsp" など）
-  unit         String?
+  unit   String?
 
   // 補足（例: "thinly sliced", "optional" など）
-  note         String?
+  note   String?
 
-  recipe       Recipe      @relation(fields: [recipeId], references: [id])
-  ingredient   Ingredient  @relation(fields: [ingredientId], references: [id])
+  recipe     Recipe     @relation(fields: [recipeId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
 
   // レシピID＋材料IDの複合主キー
   @@id([recipeId, ingredientId])
@@ -93,13 +114,13 @@ model RecipeIngredient {
 
 /// レシピに対するレビュー/コメント
 model Review {
-  id        Int      @id @default(autoincrement())
-  recipeId  Int
-  author    String   @default("名無し")
-  body      String
-  rating    Int?     // 星評価（任意、1-5想定）
+  id       Int    @id @default(autoincrement())
+  recipeId Int
+  author   String @default("名無し")
+  body     String
+  rating   Int?   // 星評価（任意、1-5想定）
 
-  recipe    Recipe   @relation(fields: [recipeId], references: [id])
+  recipe Recipe @relation(fields: [recipeId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

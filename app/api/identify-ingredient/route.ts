@@ -4,11 +4,15 @@ import { prisma } from '@/lib/prisma'
 import { localizeRecipes } from '@/lib/recipes'
 import { resolveRequestLocale } from '@/lib/request-locale'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
+import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
 
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
+const MAX_RECIPES = 4
+const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
+const CONTENT_STATUS_DRAFT = 'DRAFT'
 
 function expandTermVariants(value: string): string[] {
   const variants = new Set<string>()
@@ -113,23 +117,142 @@ async function findIngredientAndRecipes(
         },
       },
     },
-    take: 4,
+    take: MAX_RECIPES,
   })
 
   return { ingredient: matched, recipes }
 }
 
+function splitRecipesByStatus(recipes: RecipeWithIngredients[]) {
+  const official: RecipeWithIngredients[] = []
+  const drafts: RecipeWithIngredients[] = []
+
+  recipes.forEach((recipe) => {
+    if (recipe.status === CONTENT_STATUS_DRAFT) {
+      drafts.push(recipe)
+      return
+    }
+    official.push(recipe)
+  })
+
+  return { official, drafts }
+}
+
+function dedupeRecipes(recipes: RecipeWithIngredients[]) {
+  const seen = new Set<string>()
+  const unique: RecipeWithIngredients[] = []
+
+  for (const recipe of recipes) {
+    const key =
+      typeof recipe.id === 'number' || typeof recipe.id === 'string'
+        ? `id:${recipe.id}`
+        : `name:${recipe.name}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(recipe)
+  }
+
+  return unique
+}
+
+async function fetchFallbackRecipes(limit: number, excludeIds: number[]) {
+  if (limit <= 0) return []
+
+  return prisma.recipe.findMany({
+    where: {
+      status: CONTENT_STATUS_OFFICIAL,
+      ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+    },
+    include: {
+      recipeIngredients: {
+        include: {
+          ingredient: {
+            select: {
+              id: true,
+              name: true,
+              aliases: true,
+              imageUrl: true,
+            },
+          },
+        },
+      },
+    },
+    take: limit,
+    orderBy: [{ createdAt: 'desc' }],
+  })
+}
+
+function resolveDraftPrimaryIngredient(
+  draft: RecipeWithIngredients | null,
+  targetName: string
+) {
+  if (!draft) return null
+  const normalizedTarget = targetName.trim().toLowerCase()
+  return (
+    draft.recipeIngredients.find(
+      (item) =>
+        item.ingredient.name.trim().toLowerCase() === normalizedTarget
+    )?.ingredient ?? draft.recipeIngredients[0]?.ingredient ?? null
+  )
+}
+
+async function generateDraftRecipes({
+  count,
+  ingredientName,
+  hints,
+  locationHint,
+  apiKey,
+  model,
+  skipCache,
+}: {
+  count: number
+  ingredientName: string
+  hints: string | null
+  locationHint: string
+  apiKey: string
+  model: string
+  skipCache?: boolean
+}) {
+  const drafts: RecipeWithIngredients[] = []
+  for (let i = 0; i < count; i += 1) {
+    const draft = await generateDraftRecipe({
+      ingredientName,
+      hints,
+      locationHint,
+      apiKey,
+      model,
+      skipCache,
+    })
+    if (draft) {
+      drafts.push(draft)
+    }
+  }
+  return drafts
+}
+
 export async function POST(request: NextRequest) {
   try {
+    const locale = await resolveRequestLocale(request)
+    const isJapaneseLocale = locale === 'ja'
+    const buildFallbackResponse = async (errorMessage: string, status = 500) => {
+      const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
+      const localizedFallback = localizeRecipes(fallbackRecipes, locale)
+      return NextResponse.json({
+        error: errorMessage,
+        ingredientName: null,
+        ingredient: null,
+        gemini: null,
+        recipes: localizedFallback,
+      }, { status })
+    }
+
     if (!apiKey) {
-      return NextResponse.json(
-        { error: 'Gemini APIキーが設定されていません' },
-        { status: 500 }
+      return buildFallbackResponse(
+        'Gemini APIキーが設定されていません',
+        500
       )
     }
 
-    const locale = await resolveRequestLocale(request)
-    const isJapaneseLocale = locale === 'ja'
     const formData = await request.formData()
     const image = formData.get('image') as File | null
     const hints = formData.get('hints') as string | null
@@ -137,9 +260,9 @@ export async function POST(request: NextRequest) {
     const longitude = formData.get('longitude') as string | null
 
     if (!image) {
-      return NextResponse.json(
-        { error: '画像がアップロードされていません' },
-        { status: 400 }
+      return buildFallbackResponse(
+        '画像がアップロードされていません',
+        400
       )
     }
 
@@ -211,20 +334,20 @@ CRITICAL:
       ingredientData = JSON.parse(jsonText)
     } catch (parseError) {
       console.error('Gemini response parse error:', parseError, text)
-      return NextResponse.json(
-        { error: 'AIレスポンスの解析に失敗しました。もう一度お試しください。' },
-        { status: 502 }
+      return buildFallbackResponse(
+        'AIレスポンスの解析に失敗しました。もう一度お試しください。',
+        502
       )
     }
 
     const localizedDescription =
       isJapaneseLocale
         ? ingredientData.descriptionJa ??
-          ingredientData.descriptionEn ??
-          ingredientData.description
+        ingredientData.descriptionEn ??
+        ingredientData.description
         : ingredientData.descriptionEn ??
-          ingredientData.descriptionJa ??
-          ingredientData.description
+        ingredientData.descriptionJa ??
+        ingredientData.description
 
     const normalizedGeminiData: GeminiIngredientResponse = {
       ...ingredientData,
@@ -233,19 +356,83 @@ CRITICAL:
 
     const candidates = buildCandidateSet(normalizedGeminiData)
     const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
-    const localizedRecipes = localizeRecipes(recipes, locale)
+    const { official, drafts: existingDrafts } = splitRecipesByStatus(recipes)
+    let collected = dedupeRecipes([...official, ...existingDrafts])
+
+    const need = Math.max(0, MAX_RECIPES - collected.length)
+    console.info('[identify-ingredient] draft need', {
+      need,
+      collected: collected.length,
+    })
+
+    const generatedDrafts =
+      need > 0
+        ? await generateDraftRecipes({
+            count: need,
+            ingredientName: normalizedGeminiData.ingredientName,
+            hints,
+            locationHint,
+            apiKey,
+            model: geminiModel,
+            skipCache: true,
+          })
+        : []
+
+    if (generatedDrafts.length > 0) {
+      collected = dedupeRecipes([...collected, ...generatedDrafts])
+    }
+
+    console.info('[identify-ingredient] draft generated', {
+      requested: need,
+      generated: generatedDrafts.length,
+    })
+
+    let recipesForResponse = collected
+    if (recipesForResponse.length < MAX_RECIPES) {
+      const excludeIds = recipesForResponse
+        .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
+        .filter((value): value is number => value !== null)
+      const fallbackRecipes = await fetchFallbackRecipes(
+        MAX_RECIPES - recipesForResponse.length,
+        excludeIds
+      )
+      recipesForResponse = dedupeRecipes([
+        ...recipesForResponse,
+        ...fallbackRecipes,
+      ])
+    }
+
+    recipesForResponse = recipesForResponse.slice(0, MAX_RECIPES)
+
+    const resolvedIngredient =
+      ingredient ??
+      resolveDraftPrimaryIngredient(
+        generatedDrafts[0] ?? null,
+        normalizedGeminiData.ingredientName
+      )
+
+    const localizedRecipes = localizeRecipes(recipesForResponse, locale)
 
     return NextResponse.json({
-      ingredientName: ingredient?.name ?? normalizedGeminiData.ingredientName,
-      ingredient,
+      ingredientName:
+        resolvedIngredient?.name ?? normalizedGeminiData.ingredientName,
+      ingredient: resolvedIngredient,
       gemini: normalizedGeminiData,
       recipes: localizedRecipes,
     })
   } catch (error) {
     console.error('Gemini API error:', error)
-    return NextResponse.json(
-      { error: '食材の識別に失敗しました。もう一度お試しください。' },
-      { status: 500 }
-    )
+    const locale = await resolveRequestLocale(request)
+    const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
+    const localizedFallback = localizeRecipes(fallbackRecipes, locale)
+    return NextResponse.json({
+      error: '食材の識別に失敗しました。もう一度お試しください。',
+      ingredientName: null,
+      ingredient: null,
+      gemini: null,
+      recipes: localizedFallback,
+    }, { status: 500 })
   }
 }
+
+
