@@ -132,7 +132,9 @@ export async function generateRecipeImage({ recipeId }: Params) {
     return recipe
   }
 
-  const apiKey = process.env.IMAGEN_API_KEY ?? process.env.GOOGLE_GEMINI_API_KEY
+  const apiKey =
+    process.env.IMAGEN_API_KEY?.trim() ||
+    process.env.GOOGLE_GEMINI_API_KEY?.trim()
   if (!apiKey) {
     await markFailure(id, 'Imagen API key is missing')
     return null
