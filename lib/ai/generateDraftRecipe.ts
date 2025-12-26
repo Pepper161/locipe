@@ -186,6 +186,13 @@ function buildNote(quantity: string, notes?: string | null) {
   return parts.filter(Boolean).join(' / ')
 }
 
+function mergeNoteVariants(noteEn: string, noteJa: string) {
+  if (noteEn && noteJa && noteEn !== noteJa) {
+    return `${noteEn}||${noteJa}`
+  }
+  return noteEn || noteJa
+}
+
 export async function generateDraftRecipe(
   params: DraftParams
 ): Promise<RecipeWithIngredients | null> {
@@ -244,16 +251,24 @@ export async function generateDraftRecipe(
     const recipeIngredientMap = new Map<number, { note: string }>()
     payload.recipe.ingredients.forEach((item, index) => {
       const ing = ingredients[index]
-      const note = buildNote(item.quantityEn, item.notesEn)
+      const noteEn = buildNote(item.quantityEn, item.notesEn)
+      const noteJa = buildNote(item.quantityJa, item.notesJa)
+      const note = mergeNoteVariants(noteEn, noteJa)
       recipeIngredientMap.set(ing.id, { note })
     })
 
     if (!recipeIngredientMap.has(primaryIngredient.id)) {
       recipeIngredientMap.set(primaryIngredient.id, {
         note: payload.recipe.ingredients[0]
-          ? buildNote(
-              payload.recipe.ingredients[0].quantityEn,
-              payload.recipe.ingredients[0].notesEn
+          ? mergeNoteVariants(
+              buildNote(
+                payload.recipe.ingredients[0].quantityEn,
+                payload.recipe.ingredients[0].notesEn
+              ),
+              buildNote(
+                payload.recipe.ingredients[0].quantityJa,
+                payload.recipe.ingredients[0].notesJa
+              )
             )
           : 'Main ingredient',
       })
