@@ -43,7 +43,16 @@
     "loadingButton": "Identifying ingredient...",
     "previewAlt": "Uploaded ingredient image",
     "removeImage": "Remove image",
-    "photoHelper": "Tap to upload or drag & drop a single photo."
+    "photoHelper": "Take a photo or choose from library (drag & drop works too).",
+    "cameraButton": "Take Photo",
+    "galleryButton": "Choose from Library",
+    "cameraCancel": "Cancel",
+    "cameraStarting": "Starting camera...",
+    "cameraHelper": "Point at the ingredient, then tap shutter.",
+    "cameraCapture": "Shutter",
+    "cameraSwitch": "Switch camera",
+    "cameraFileFallback": "Choose file",
+    "cameraError": "Allow camera access or pick a photo instead."
   },
   "results": {
     "title": "Recipe ideas for {ingredient}",

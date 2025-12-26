@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
-import { Upload, X, Loader2 } from 'lucide-react'
+import { Upload, X, Loader2, Camera, Image as ImageIcon } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 
@@ -16,19 +16,72 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   const [preview, setPreview] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [hints, setHints] = useState('')
+  const [showPicker, setShowPicker] = useState(false)
+  const [isCapturing, setIsCapturing] = useState(false)
+  const [isStartingCamera, setIsStartingCamera] = useState(false)
+  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const t = useTranslations('imageUpload')
+  const cameraInputRef = useRef<HTMLInputElement>(null)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    setIsCapturing(false)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      stopCamera()
+    }
+  }, [stopCamera])
+
+  useEffect(() => {
+    if (!isCapturing) return
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!video || !stream) return
+
+    video.srcObject = stream
+    const playPromise = video.play()
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch(() => {
+        /* ignore autoplay rejection */
+      })
+    }
+    video.onloadedmetadata = () => {
+      if (video.paused) {
+        video.play().catch(() => {
+          /* ignore */
+        })
+      }
+    }
+
+    return () => {
+      if (video) {
+        video.srcObject = null
+      }
+    }
+  }, [isCapturing])
+
+  const handleFileSelection = useCallback((file: File) => {
+    setSelectedFile(file)
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      setPreview(reader.result as string)
+    }
+    reader.readAsDataURL(file)
+  }, [])
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
-      setSelectedFile(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setPreview(reader.result as string)
-      }
-      reader.readAsDataURL(file)
+      handleFileSelection(file)
     }
-  }, [])
+  }, [handleFileSelection])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -37,6 +90,8 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
     },
     maxFiles: 1,
     disabled: isLoading,
+    noClick: true,
+    noKeyboard: true,
   })
 
   const handleSubmit = () => {
@@ -49,30 +104,232 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
     setPreview(null)
     setSelectedFile(null)
     setHints('')
+    if (cameraInputRef.current) {
+      cameraInputRef.current.value = ''
+    }
+    if (galleryInputRef.current) {
+      galleryInputRef.current.value = ''
+    }
+    stopCamera()
+  }
+
+  const openCameraStream = useCallback(async (constraints: MediaStreamConstraints['video']) => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: constraints })
+    streamRef.current = stream
+    setIsCapturing(true)
+  }, [])
+
+  const startCamera = useCallback(async (preferred: 'environment' | 'user' = 'environment') => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('camera-not-supported')
+    }
+
+    setCameraError(null)
+    setIsStartingCamera(true)
+    stopCamera()
+    const order: Array<'environment' | 'user' | 'default'> =
+      preferred === 'environment' ? ['environment', 'user', 'default'] : ['user', 'environment', 'default']
+
+    let lastError: unknown = null
+    try {
+      for (const mode of order) {
+        try {
+          if (mode === 'default') {
+            await openCameraStream(true)
+          } else {
+            await openCameraStream({ facingMode: { ideal: mode } })
+            setFacingMode(mode)
+          }
+          setIsStartingCamera(false)
+          return
+        } catch (error) {
+          lastError = error
+          continue
+        }
+      }
+    } catch {
+      // handled below
+    } finally {
+      setIsStartingCamera(false)
+    }
+    throw lastError
+  }, [openCameraStream, stopCamera])
+
+  const handleCameraClick = async () => {
+    if (isLoading) return
+    setShowPicker(false)
+    try {
+      await startCamera()
+    } catch {
+      setCameraError(t('cameraError'))
+      cameraInputRef.current?.click()
+    }
+  }
+
+  const handleGalleryClick = () => {
+    if (isLoading) return
+    setShowPicker(false)
+    galleryInputRef.current?.click()
+  }
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) {
+      handleFileSelection(file)
+    }
+  }
+
+  const handleCapture = () => {
+    const video = videoRef.current
+    if (!video) return
+
+    const canvas = document.createElement('canvas')
+    const width = video.videoWidth || 1280
+    const height = video.videoHeight || 720
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.drawImage(video, 0, 0, width, height)
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setCameraError(t('cameraError'))
+        return
+      }
+      const file = new File([blob], 'capture.jpg', { type: 'image/jpeg' })
+      handleFileSelection(file)
+      stopCamera()
+    }, 'image/jpeg', 0.92)
+  }
+
+  const handleCancelCapture = () => {
+    stopCamera()
+  }
+
+  const handlePickFile = () => {
+    stopCamera()
+    cameraInputRef.current?.click()
+  }
+
+  const handleSwitchCamera = async () => {
+    const nextMode = facingMode === 'environment' ? 'user' : 'environment'
+    try {
+      await startCamera(nextMode)
+    } catch {
+      setCameraError(t('cameraError'))
+    }
   }
 
   return (
     <div className="w-full space-y-4">
-      {!preview ? (
-        <div
-          {...getRootProps()}
-          className={`rounded-2xl p-16 text-center cursor-pointer transition-all ${
-            isDragActive ? 'scale-[0.98]' : ''
-          } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-          style={{
-            backgroundColor: '#F5EFE6',
-            border: 'none'
-          }}
-        >
-          <input {...getInputProps()} />
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#E0D5C7' }}>
-              <Upload className="h-8 w-8" style={{ color: '#8B7355' }} />
+      {isCapturing && !preview && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm">
+          <div className="flex h-full items-center justify-center px-4">
+            <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-4 shadow-lg">
+              <div className="relative overflow-hidden rounded-xl bg-neutral-800">
+                <video
+                  ref={videoRef}
+                  className="h-[320px] w-full object-cover"
+                  autoPlay
+                  playsInline
+                  muted
+                />
+              </div>
+              <p className="text-sm text-center text-muted-foreground">
+                {isStartingCamera ? t('cameraStarting') : t('cameraHelper')}
+              </p>
+              {cameraError && (
+                <p className="text-center text-sm text-red-600">{cameraError}</p>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <Button onClick={handleCapture} className="text-sm" disabled={isLoading || isStartingCamera}>
+                  {t('cameraCapture')}
+                </Button>
+                <Button onClick={handleSwitchCamera} variant="outline" className="text-sm" disabled={isStartingCamera}>
+                  {t('cameraSwitch')}
+                </Button>
+                <Button onClick={handlePickFile} variant="outline" className="text-sm">
+                  {t('cameraFileFallback')}
+                </Button>
+                <Button onClick={handleCancelCapture} variant="ghost" className="text-sm">
+                  {t('cameraCancel')}
+                </Button>
+              </div>
             </div>
-            <div className="space-y-1">
-              <p className="text-base font-medium" style={{ color: '#E87722' }}>
+          </div>
+        </div>
+      )}
+
+      {showPicker && !preview && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm">
+          <div className="flex h-full items-center justify-center px-4">
+            <div className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-4 shadow-lg">
+              <p className="text-sm font-medium text-center" style={{ color: '#2C2C2C' }}>
                 {t('prompt')}
               </p>
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  onClick={handleCameraClick}
+                  disabled={isLoading}
+                  className="flex items-center justify-center gap-2"
+                >
+                  <Camera className="h-5 w-5" />
+                  {t('cameraButton')}
+                </Button>
+                <Button
+                  onClick={handleGalleryClick}
+                  variant="outline"
+                  disabled={isLoading}
+                  className="flex items-center justify-center gap-2"
+                >
+                  <ImageIcon className="h-5 w-5" />
+                  {t('galleryButton')}
+                </Button>
+              </div>
+              <Button variant="ghost" onClick={() => setShowPicker(false)} className="w-full">
+                {t('cameraCancel')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!preview ? (
+        <div className="space-y-4">
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleInputChange}
+            className="hidden"
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleInputChange}
+            className="hidden"
+          />
+
+          <div
+            {...getRootProps()}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!isLoading) setShowPicker(true)
+            }}
+            className={`rounded-2xl p-12 md:p-16 min-h-[240px] flex items-center justify-center text-center cursor-pointer transition-all ${
+              isDragActive ? 'scale-[0.98]' : ''
+            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+            style={{
+              backgroundColor: '#F5EFE6',
+              border: 'none'
+            }}
+          >
+            <input {...getInputProps()} />
+            <div className="flex flex-col items-center gap-2">
+              <Upload className="h-6 w-6" style={{ color: '#8B7355' }} />
               <p className="text-xs text-muted-foreground">{t('photoHelper')}</p>
             </div>
           </div>
