@@ -66,10 +66,38 @@ const draftRecipeSchema = z.object({
   imagePrompt: z.string().min(1),
 })
 
+const FORBIDDEN_QUANTITY_PATTERN =
+  /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
+
+const UNIT_ALIASES: Array<{ pattern: RegExp; unit: string }> = [
+  { pattern: /\bkg\b/i, unit: 'kg' },
+  { pattern: /\bg\b|\bgrams?\b/i, unit: 'g' },
+  { pattern: /\bml\b/i, unit: 'ml' },
+  { pattern: /\bl\b|liter|litre/i, unit: 'l' },
+  { pattern: /\btbsp\b|tablespoon/i, unit: 'tbsp' },
+  { pattern: /\btsp\b|teaspoon/i, unit: 'tsp' },
+  { pattern: /\bcup(s)?\b/i, unit: 'cup' },
+  { pattern: /\bpiece(s)?\b|\bpc(s)?\b/i, unit: 'piece' },
+  { pattern: /\bclove(s)?\b/i, unit: 'clove' },
+  { pattern: /\bstalk(s)?\b/i, unit: 'stalk' },
+  { pattern: /\bleaf\b/i, unit: 'leaf' },
+  { pattern: /\bcm\b/i, unit: 'cm' },
+  { pattern: /\binch(es)?\b/i, unit: 'inch' },
+  { pattern: /\bslice(s)?\b/i, unit: 'slice' },
+  { pattern: /\bpinch\b/i, unit: 'pinch' },
+  { pattern: /\u5c0f\u3055\u3058/, unit: 'tsp' },
+  { pattern: /\u5927\u3055\u3058/, unit: 'tbsp' },
+  { pattern: /\u30ab\u30c3\u30d7/, unit: 'cup' },
+  { pattern: /\u500b|\u672c|\u679a|\u3064|\u5207\u308c/, unit: 'piece' },
+  { pattern: /\u675f/, unit: 'bunch' },
+  { pattern: /\u623f/, unit: 'clove' },
+  { pattern: /\u676f/, unit: 'bowl' },
+]
 function buildPrompt(
   ingredientName: string,
   hints?: string | null,
-  locationHint?: string | null
+  locationHint?: string | null,
+  strictQuantities?: boolean
 ) {
   return `You are an AI chef inspired by Malaysian home cooking. Propose a localized, inspired recipe (do NOT assert it is traditional).
 
@@ -106,7 +134,9 @@ Return ONLY JSON with this shape (no code fences):
 Main ingredient: ${ingredientName}
 User hints: ${hints || 'none'}
 Location hint: ${locationHint || 'none'}
-Rules: concise steps, include heating/allergy/hygiene in safetyNotes, servings=1, output JSON only.`
+Rules: concise steps, include heating/allergy/hygiene in safetyNotes, servings=1, output JSON only.
+${strictQuantities ? 'All ingredients MUST have concrete numeric quantities with units for 1 serving. Use the format "<number> <unit>" (e.g., "90 g", "120 ml", "1 tbsp", "1 tsp", "1 cup", "1 piece"). Do NOT use vague terms like "to taste", "as needed", or Japanese equivalents. Notes should only describe prep (e.g., "sliced", "minced"), not quantities.' : ''}
+`
 }
 
 function extractText(result: GenResult | null | undefined): string | null {
@@ -180,17 +210,114 @@ function buildInstructions(
     .join('\n')
 }
 
-function buildNote(quantity: string, notes?: string | null) {
-  const parts = [quantity]
-  if (notes) parts.push(notes)
-  return parts.filter(Boolean).join(' / ')
+function sanitizeNote(value?: string | null) {
+  if (!value) return null
+  if (FORBIDDEN_QUANTITY_PATTERN.test(value)) return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
 }
 
-function mergeNoteVariants(noteEn: string, noteJa: string) {
+function mergeNoteVariants(noteEn?: string | null, noteJa?: string | null) {
   if (noteEn && noteJa && noteEn !== noteJa) {
     return `${noteEn}||${noteJa}`
   }
-  return noteEn || noteJa
+  return noteEn || noteJa || null
+}
+
+function extractQuantityAndNote(value: string) {
+  let quantity = value.trim()
+  let note: string | null = null
+
+  const parenMatch = quantity.match(/\(([^)]+)\)/)
+  if (parenMatch?.[1]) {
+    note = parenMatch[1].trim()
+    quantity = quantity.replace(parenMatch[0], '').trim()
+  }
+
+  const slashSplit = quantity.split(/\s+\/\s+/)
+  if (slashSplit.length > 1) {
+    quantity = slashSplit[0].trim()
+    const tail = slashSplit.slice(1).join(' / ').trim()
+    note = [note, tail].filter(Boolean).join(' / ')
+  }
+
+  return { quantity, note: note || null }
+}
+
+function parseAmount(value: string): number | null {
+  const normalized = value.replace(/,/g, '').trim()
+  const mixed = normalized.match(/(\d+)\s+(\d+)\s*\/\s*(\d+)/)
+  if (mixed) {
+    const whole = Number(mixed[1])
+    const num = Number(mixed[2])
+    const den = Number(mixed[3])
+    if (Number.isFinite(whole) && Number.isFinite(num) && Number.isFinite(den) && den !== 0) {
+      return whole + num / den
+    }
+  }
+
+  const range = normalized.match(
+    /(\d+(?:\.\d+)?)\s*(?:-|\u301c|~|to)\s*(\d+(?:\.\d+)?)/i
+  )
+  if (range) {
+    const start = Number(range[1])
+    const end = Number(range[2])
+    if (Number.isFinite(start) && Number.isFinite(end)) {
+      return (start + end) / 2
+    }
+  }
+
+  const fraction = normalized.match(/(\d+)\s*\/\s*(\d+)/)
+  if (fraction) {
+    const num = Number(fraction[1])
+    const den = Number(fraction[2])
+    if (Number.isFinite(num) && Number.isFinite(den) && den !== 0) {
+      return num / den
+    }
+  }
+
+  const numberMatch = normalized.match(/(\d+(?:\.\d+)?)/)
+  if (numberMatch) {
+    const valueNum = Number(numberMatch[1])
+    return Number.isFinite(valueNum) ? valueNum : null
+  }
+
+  return null
+}
+
+function parseUnit(value: string): string | null {
+  for (const entry of UNIT_ALIASES) {
+    if (entry.pattern.test(value)) {
+      return entry.unit
+    }
+  }
+  return null
+}
+
+function parseQuantity(value: string) {
+  const { quantity, note } = extractQuantityAndNote(value)
+  const amount = parseAmount(quantity)
+  const unit = parseUnit(quantity)
+  return { amount, unit, note }
+}
+
+function hasValidQuantity(value: string) {
+  if (!value) return false
+  if (FORBIDDEN_QUANTITY_PATTERN.test(value)) return false
+  return /\d/.test(value)
+}
+
+function validateIngredientQuantities(payload: DraftRecipePayload) {
+  return payload.recipe.ingredients.every((item) => {
+    if (!hasValidQuantity(item.quantityEn) || !hasValidQuantity(item.quantityJa)) {
+      return false
+    }
+    const parsedEn = parseQuantity(item.quantityEn)
+    const parsedJa = parseQuantity(item.quantityJa)
+    const amount = parsedEn.amount ?? parsedJa.amount
+    const unit = parsedEn.unit ?? parsedJa.unit
+    return amount !== null && !!unit
+  })
 }
 
 export async function generateDraftRecipe(
@@ -205,31 +332,51 @@ export async function generateDraftRecipe(
       if (cached) return cached
     }
 
-    const prompt = buildPrompt(ingredientName, params.hints, params.locationHint)
     const genAI = new GoogleGenerativeAI(params.apiKey)
     const model = genAI.getGenerativeModel({
       model: params.model,
       generationConfig: { responseMimeType: 'application/json' },
     })
 
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    })
+    let payload: DraftRecipePayload | null = null
+    let lastPrompt = ''
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const prompt = buildPrompt(
+        ingredientName,
+        params.hints,
+        params.locationHint,
+        attempt > 1
+      )
+      lastPrompt = prompt
+      const result = await model.generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      })
 
-    const text = extractText(result)
-    const jsonText = text ? extractJsonBlock(text) : null
-    if (!jsonText) {
-      console.error('Draft recipe JSON missing')
-      return null
+      const text = extractText(result)
+      const jsonText = text ? extractJsonBlock(text) : null
+      if (!jsonText) {
+        console.error('Draft recipe JSON missing')
+        continue
+      }
+
+      const parsed = draftRecipeSchema.safeParse(JSON.parse(jsonText))
+      if (!parsed.success) {
+        console.error('Draft recipe validation failed', parsed.error.flatten())
+        continue
+      }
+
+      if (!validateIngredientQuantities(parsed.data)) {
+        console.error('Draft recipe quantities invalid')
+        continue
+      }
+
+      payload = parsed.data
+      break
     }
 
-    const parsed = draftRecipeSchema.safeParse(JSON.parse(jsonText))
-    if (!parsed.success) {
-      console.error('Draft recipe validation failed', parsed.error.flatten())
+    if (!payload) {
       return null
     }
-
-    const payload = parsed.data
     const descriptionEnWithSuffix = payload.recipe.descriptionEn.endsWith(
       DESCRIPTION_SUFFIX
     )
@@ -248,36 +395,53 @@ export async function generateDraftRecipe(
       )
     )
 
-    const recipeIngredientMap = new Map<number, { note: string }>()
+    const recipeIngredientMap = new Map<
+      number,
+      { amount: number | null; unit: string | null; note: string | null }
+    >()
     payload.recipe.ingredients.forEach((item, index) => {
       const ing = ingredients[index]
-      const noteEn = buildNote(item.quantityEn, item.notesEn)
-      const noteJa = buildNote(item.quantityJa, item.notesJa)
-      const note = mergeNoteVariants(noteEn, noteJa)
-      recipeIngredientMap.set(ing.id, { note })
+      const parsedEn = parseQuantity(item.quantityEn)
+      const parsedJa = parseQuantity(item.quantityJa)
+      const amount = parsedEn.amount ?? parsedJa.amount
+      const unit = parsedEn.unit ?? parsedJa.unit
+      const noteEn = sanitizeNote(
+        [parsedEn.note, item.notesEn].filter(Boolean).join(' / ')
+      )
+      const noteJa = sanitizeNote(
+        [parsedJa.note, item.notesJa].filter(Boolean).join(' / ')
+      )
+      const note = mergeNoteVariants(noteEn, noteJa) ?? null
+      recipeIngredientMap.set(ing.id, { amount, unit, note })
     })
 
     if (!recipeIngredientMap.has(primaryIngredient.id)) {
+      const primary = payload.recipe.ingredients[0]
+      const parsedPrimaryEn = primary ? parseQuantity(primary.quantityEn) : null
+      const parsedPrimaryJa = primary ? parseQuantity(primary.quantityJa) : null
+      const amount = parsedPrimaryEn?.amount ?? parsedPrimaryJa?.amount ?? null
+      const unit = parsedPrimaryEn?.unit ?? parsedPrimaryJa?.unit ?? null
+      const noteEn = sanitizeNote(
+        [parsedPrimaryEn?.note, primary?.notesEn].filter(Boolean).join(' / ')
+      )
+      const noteJa = sanitizeNote(
+        [parsedPrimaryJa?.note, primary?.notesJa].filter(Boolean).join(' / ')
+      )
+      const note = mergeNoteVariants(noteEn, noteJa)
       recipeIngredientMap.set(primaryIngredient.id, {
-        note: payload.recipe.ingredients[0]
-          ? mergeNoteVariants(
-              buildNote(
-                payload.recipe.ingredients[0].quantityEn,
-                payload.recipe.ingredients[0].notesEn
-              ),
-              buildNote(
-                payload.recipe.ingredients[0].quantityJa,
-                payload.recipe.ingredients[0].notesJa
-              )
-            )
-          : 'Main ingredient',
+        amount,
+        unit,
+        note: note ?? 'Main ingredient',
       })
     }
 
     const instructionsEn = buildInstructions(payload.recipe.steps, 'textEn')
     const instructionsJa = buildInstructions(payload.recipe.steps, 'textJa')
     const generationMetadata: Prisma.JsonObject = {
-      prompt: prompt.length > 2000 ? `${prompt.slice(0, 2000)}...` : prompt,
+      prompt:
+        lastPrompt.length > 2000
+          ? `${lastPrompt.slice(0, 2000)}...`
+          : lastPrompt,
       model: params.model,
       sourceIngredient: ingredientName,
       region: payload.recipe.region,
@@ -311,8 +475,8 @@ export async function generateDraftRecipe(
           create: Array.from(recipeIngredientMap.entries()).map(
             ([ingredientId, info]) => ({
               ingredient: { connect: { id: ingredientId } },
-              amount: null,
-              unit: null,
+              amount: info.amount,
+              unit: info.unit,
               note: info.note,
             })
           ),
@@ -340,3 +504,6 @@ export async function generateDraftRecipe(
     return null
   }
 }
+
+
+

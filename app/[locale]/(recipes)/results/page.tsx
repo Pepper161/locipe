@@ -60,6 +60,10 @@ function renderSpiceIcons(level: number) {
   return '🌶'.repeat(capped)
 }
 
+function isRemoteImage(url?: string | null) {
+  return !!url && /^https?:\/\//i.test(url)
+}
+
 export default async function ResultsPage({
   params,
   searchParams,
@@ -285,6 +289,7 @@ export default async function ResultsPage({
                         fill
                         className="object-cover"
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        unoptimized={isRemoteImage(recipe.imageUrl)}
                       />
                     ) : recipe.imageStatus === 'PENDING' ? (
                       <div

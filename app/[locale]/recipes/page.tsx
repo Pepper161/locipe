@@ -26,6 +26,10 @@ interface RecipeSummary {
   }[]
 }
 
+function isRemoteImage(url?: string | null) {
+  return !!url && /^https?:\/\//i.test(url)
+}
+
 function RecipesContent() {
   const t = useTranslations('recipesList')
   const locale = useLocale()
@@ -131,6 +135,7 @@ function RecipesContent() {
                       alt={recipe.name}
                       fill
                       className="object-cover"
+                      unoptimized={isRemoteImage(recipe.imageUrl)}
                     />
                   </div>
                 )}
