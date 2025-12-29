@@ -18,6 +18,10 @@ type RecipeDetail = LocalizedRecipe
 type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
 type ImageStatusType = 'NONE' | 'PENDING' | 'READY' | 'FAILED'
 
+function isRemoteImage(url?: string | null) {
+  return !!url && /^https?:\/\//i.test(url)
+}
+
 export default function RecipeDetailPage() {
   const params = useParams()
   const locale = useLocale()
@@ -382,6 +386,7 @@ export default function RecipeDetailPage() {
                 alt={recipe.name}
                 fill
                 className="object-cover"
+                unoptimized={isRemoteImage(imageUrl)}
               />
             ) : imageStatus === 'PENDING' ? (
               <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">

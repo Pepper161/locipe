@@ -124,10 +124,16 @@ export async function findRecipesByIngredientTerms(
     })
   })
 
+  const sortedRecipes = Array.from(recipeMap.values()).sort((a, b) => {
+    const aTime = new Date(a.updatedAt).getTime()
+    const bTime = new Date(b.updatedAt).getTime()
+    return bTime - aTime
+  })
+
   return {
     ingredients,
     recipes: localizeRecipes(
-      Array.from(recipeMap.values()).slice(0, limit),
+      sortedRecipes.slice(0, limit),
       locale
     ),
   }

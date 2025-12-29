@@ -1,10 +1,9 @@
-# Repository Guidelines
+﻿# Repository Guidelines
 
 ## Project Structure & Module Organization
 Next.js App Router files sit in `app/`. Route handlers live in `app/api/gemini`, `app/api/ingredients`, and `app/api/recipes`, while UI pages/components stay under the same route segment. Shared UI primitives live in `components/ui`; composite widgets belong in `components/`. Helpers, Prisma client glue, and shared types live in `lib/`. Prisma schema, migrations, and the curated recipe seed data remain in `prisma/`; static assets (ingredient and dish photos) belong in `public/`. Product and UX notes are collected in `docs/`, notably `docs/app-design.md`.
 
 ## MVP Scope & Data Requirements
-- すべての UI テキストと API 応答は日本語で統一する。
 - 画像アップロード/撮影は常に 1 枚のみを受け付け、複数映っていても主要食材だけを抽出する。
 - Gemini 呼び出し時にユーザのヒント（色、似た食材、位置情報）をプロンプトへ追加する。
 - 食材の同義語（`okra`、`lady’s finger`、`ガンボ` など）を `prisma` の seed データに保存し、レシピ紐付けを文字列一致で実現する。
