@@ -25,6 +25,8 @@ type GenResult = {
   candidates?: GenCandidate[]
 }
 
+const nowMs = () => Date.now()
+
 const DESCRIPTION_SUFFIX = ' (AI Generated Draft)'
 const DESCRIPTION_SUFFIX_JA = '（AI生成の下書き）'
 const CACHE_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -478,6 +480,7 @@ export async function generateDraftRecipe(
     let payload: DraftRecipePayload | null = null
     let lastPrompt = ''
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const attemptStart = nowMs()
       const prompt = buildPrompt(
         ingredientName,
         params.hints,
@@ -485,41 +488,74 @@ export async function generateDraftRecipe(
         attempt > 1
       )
       lastPrompt = prompt
+      const modelStart = nowMs()
       const result = await model.generateContent({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
       })
+      const modelMs = nowMs() - modelStart
 
       const text = extractText(result)
       const jsonText = text ? extractJsonBlock(text) : null
       if (!jsonText) {
-        console.error('Draft recipe JSON missing')
+        console.error('Draft recipe JSON missing', { attempt, modelMs })
         continue
       }
 
+      const parseStart = nowMs()
       const parsed = draftRecipeSchema.safeParse(JSON.parse(jsonText))
+      const parseMs = nowMs() - parseStart
       if (!parsed.success) {
-        console.error('Draft recipe validation failed', parsed.error.flatten())
+        console.error('Draft recipe validation failed', {
+          attempt,
+          modelMs,
+          parseMs,
+          error: parsed.error.flatten(),
+        })
         continue
       }
 
+      const validateStart = nowMs()
       if (!validateIngredientQuantities(parsed.data)) {
-        console.error('Draft recipe quantities invalid')
+        console.error('Draft recipe quantities invalid', { attempt, modelMs })
         continue
       }
 
       if (!validateBilingualFields(parsed.data)) {
-        console.error('Draft recipe language mix detected')
+        console.error('Draft recipe language mix detected', {
+          attempt,
+          modelMs,
+        })
         continue
       }
+      const validateMs = nowMs() - validateStart
 
+      let dedupeMs = 0
       if (params.dedupeRecipes?.length) {
+        const dedupeStart = nowMs()
         if (hasDuplicateCandidate(parsed.data, params.dedupeRecipes)) {
-          console.error('Draft recipe duplicate detected')
+          dedupeMs = nowMs() - dedupeStart
+          console.error('Draft recipe duplicate detected', {
+            attempt,
+            modelMs,
+            parseMs,
+            validateMs,
+            dedupeMs,
+          })
           continue
         }
+        dedupeMs = nowMs() - dedupeStart
       }
 
       payload = parsed.data
+      const attemptMs = nowMs() - attemptStart
+      console.info('[draft-recipe] attempt stats', {
+        attempt,
+        modelMs,
+        parseMs,
+        validateMs,
+        dedupeMs,
+        totalMs: attemptMs,
+      })
       break
     }
 

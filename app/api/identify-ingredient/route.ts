@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+﻿import { NextRequest, NextResponse } from 'next/server'
 import type { Ingredient } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { localizeRecipes } from '@/lib/recipes'
@@ -15,6 +15,16 @@ const MAX_DRAFT_GENERATION = 2
 const MAX_EXISTING_RECIPES = 12
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
+const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
+const MOJIBAKE_PATTERN = /[Ããâåæéèêëíìîïñóòôöúùûüýÿ]/
+
+function repairMojibake(value?: string | null) {
+  if (!value) return value
+  if (JAPANESE_CHAR_PATTERN.test(value)) return value
+  if (!MOJIBAKE_PATTERN.test(value)) return value
+  const repaired = Buffer.from(value, 'latin1').toString('utf8')
+  return JAPANESE_CHAR_PATTERN.test(repaired) ? repaired : value
+}
 
 function expandTermVariants(value: string): string[] {
   const variants = new Set<string>()
@@ -275,6 +285,7 @@ async function generateDraftRecipes({
 }
 
 export async function POST(request: NextRequest) {
+  const requestStart = Date.now()
   try {
     const locale = await resolveRequestLocale(request)
     const isJapaneseLocale = locale === 'ja'
@@ -292,7 +303,7 @@ export async function POST(request: NextRequest) {
 
     if (!apiKey) {
       return buildFallbackResponse(
-        'Gemini APIキーが設定されていません',
+        'Gemini APIキーが設定されていません。',
         500
       )
     }
@@ -305,7 +316,7 @@ export async function POST(request: NextRequest) {
 
     if (!image) {
       return buildFallbackResponse(
-        '画像がアップロードされていません',
+        '画像が送信されていません。',
         400
       )
     }
@@ -337,18 +348,18 @@ Instructions:
    - English variants (e.g., "lady's finger", "okra")
    - Plural/singular forms (e.g., "lady's fingers" and "lady's finger")
    - Common misspellings or alternative spellings
-   - Japanese katakana names and translations (e.g., "オクラ", "okura")
+   - Japanese katakana names and translations (e.g., "ドリアン", "オクラ")
 5. Confidence should be 0.8+ only if you're very certain
 6. Provide BOTH English and Japanese visual descriptions (30-50 characters each) focusing on color, shape, and texture
 
 Output ONLY valid JSON in this exact format:
 {
   "ingredientName": "primary english name in lowercase",
-  "ingredientNameJa": "日本語名",
+  "ingredientNameJa": "ドリアン",
   "descriptionEn": "English description (30-50 characters)",
-  "descriptionJa": "日本語の説明（30〜50文字）",
+  "descriptionJa": "大きな棘のある果物、刺激臭、クリーミーな黄色の果肉",
   "confidence": 0.95,
-  "alternatives": ["alternative1", "alternative2", "alternative3", "カタカナ名"],
+  "alternatives": ["alternative1", "alternative2", "alternative3", "ドリアン"],
 }
 
 CRITICAL:
@@ -384,26 +395,44 @@ CRITICAL:
       )
     }
 
+    const repairedAlternatives = ingredientData.alternatives?.map((alt) =>
+      repairMojibake(alt) ?? alt
+    )
+    const repairedIngredientData: GeminiIngredientResponse = {
+      ...ingredientData,
+      ingredientNameJa: repairMojibake(ingredientData.ingredientNameJa),
+      descriptionJa: repairMojibake(ingredientData.descriptionJa),
+      alternatives: repairedAlternatives,
+    }
+
     const localizedDescription =
       isJapaneseLocale
-        ? ingredientData.descriptionJa ??
-        ingredientData.descriptionEn ??
-        ingredientData.description
-        : ingredientData.descriptionEn ??
-        ingredientData.descriptionJa ??
-        ingredientData.description
+        ? repairedIngredientData.descriptionJa ??
+          repairedIngredientData.descriptionEn ??
+          repairedIngredientData.description
+        : repairedIngredientData.descriptionEn ??
+          repairedIngredientData.descriptionJa ??
+          repairedIngredientData.description
 
     const normalizedGeminiData: GeminiIngredientResponse = {
-      ...ingredientData,
-      description: localizedDescription ?? ingredientData.description,
+      ...repairedIngredientData,
+      description: localizedDescription ?? repairedIngredientData.description,
     }
 
     const candidates = buildCandidateSet(normalizedGeminiData)
+    const matchStart = Date.now()
     const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
+    const matchMs = Date.now() - matchStart
+    console.info('[identify-ingredient] match lookup', {
+      foundIngredient: !!ingredient,
+      recipes: recipes.length,
+      ms: matchMs,
+    })
     const { official, drafts: existingDrafts } = splitRecipesByStatus(recipes)
     let collected = dedupeRecipes([...official, ...existingDrafts])
 
     if (ingredient) {
+      const existingStart = Date.now()
       const excludeIds = collected
         .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
         .filter((value): value is number => value !== null)
@@ -411,9 +440,15 @@ CRITICAL:
         ingredient.id,
         excludeIds
       )
+      const existingMs = Date.now() - existingStart
       if (moreRecipes.length > 0) {
         collected = dedupeRecipes([...collected, ...moreRecipes])
       }
+      console.info('[identify-ingredient] existing recipes lookup', {
+        ingredientId: ingredient.id,
+        fetched: moreRecipes.length,
+        ms: existingMs,
+      })
     }
 
     const need = Math.max(0, MAX_RECIPES - collected.length)
@@ -423,6 +458,7 @@ CRITICAL:
     })
 
     const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
+    const generateStart = Date.now()
     const generatedDrafts =
       generateCount > 0
         ? await generateDraftRecipes({
@@ -436,6 +472,7 @@ CRITICAL:
             dedupeRecipes: collected,
           })
         : []
+    const generateMs = Date.now() - generateStart
 
     if (generatedDrafts.length > 0) {
       collected = dedupeRecipes([...collected, ...generatedDrafts])
@@ -444,6 +481,7 @@ CRITICAL:
     console.info('[identify-ingredient] draft generated', {
       requested: generateCount,
       generated: generatedDrafts.length,
+      ms: generateMs,
     })
 
     let recipesForResponse = collected
@@ -485,12 +523,15 @@ CRITICAL:
     const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
     const localizedFallback = localizeRecipes(fallbackRecipes, locale)
     return NextResponse.json({
-      error: '食材の識別に失敗しました。もう一度お試しください。',
+      error: '食材の特定に失敗しました。もう一度お試しください。',
       ingredientName: null,
       ingredient: null,
       gemini: null,
       recipes: localizedFallback,
     }, { status: 500 })
+  } finally {
+    const requestMs = Date.now() - requestStart
+    console.info('[identify-ingredient] request finished', { ms: requestMs })
   }
 }
 
