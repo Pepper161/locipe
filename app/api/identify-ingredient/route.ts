@@ -18,8 +18,8 @@ const CONTENT_STATUS_DRAFT = 'DRAFT'
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 const MOJIBAKE_PATTERN = /[Ããâåæéèêëíìîïñóòôöúùûüýÿ]/
 
-function repairMojibake(value?: string | null) {
-  if (!value) return value
+function repairMojibake(value?: string | null): string | undefined {
+  if (!value) return undefined
   if (JAPANESE_CHAR_PATTERN.test(value)) return value
   if (!MOJIBAKE_PATTERN.test(value)) return value
   const repaired = Buffer.from(value, 'latin1').toString('utf8')
