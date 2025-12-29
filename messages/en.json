@@ -55,7 +55,12 @@
     "alternativesLabel": "Other possible names",
     "userHintsLabel": "Hints you entered",
     "noRecipes": "No recipes have been registered for this ingredient yet.",
-    "cta": "Find another ingredient"
+    "cta": "Find another ingredient",
+    "generateMore": "Generate another recipe",
+    "generateMoreLoading": "Generating...",
+    "generateMoreSuccess": "Generated one more recipe.",
+    "generateMoreError": "Failed to generate a recipe.",
+    "generateMoreMissing": "Ingredient information is missing."
   },
   "recipesList": {
     "heading": "Recipes using {ingredient}",

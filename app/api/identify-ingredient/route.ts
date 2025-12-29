@@ -368,7 +368,7 @@ CRITICAL:
     const generatedDrafts =
       need > 0
         ? await generateDraftRecipes({
-            count: need,
+            count: 1,
             ingredientName: normalizedGeminiData.ingredientName,
             hints,
             locationHint,

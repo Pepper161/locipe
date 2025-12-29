@@ -2,9 +2,11 @@ import { Suspense } from 'react'
 import Image from 'next/image'
 import { getTranslations } from 'next-intl/server'
 import { Loader2 } from 'lucide-react'
+import { Toaster } from 'react-hot-toast'
 import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
+import { GenerateMoreRecipesButton } from '@/components/generate-more-recipes-button'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { ensureLocale } from '@/lib/request-locale'
 
@@ -117,6 +119,8 @@ export default async function ResultsPage({
   )
   const baseIngredientName =
     ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
+  const generateIngredientName =
+    primaryEnglish ?? ingredients[0]?.name ?? baseIngredientName
   const primaryDisplayIngredient =
     locale === 'ja' ? ingredientJa ?? baseIngredientName : baseIngredientName
 
@@ -140,6 +144,7 @@ export default async function ResultsPage({
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+      <Toaster position="top-center" />
       <header
         className="sticky top-0 z-10 backdrop-blur-sm"
         style={{ backgroundColor: '#FBF8F3E6' }}
@@ -336,6 +341,15 @@ export default async function ResultsPage({
                 </article>
               </Link>
             ))}
+          </div>
+        )}
+
+        {hasQuery && generateIngredientName && (
+          <div className="flex justify-center">
+            <GenerateMoreRecipesButton
+              ingredientName={generateIngredientName}
+              hints={userHints}
+            />
           </div>
         )}
 

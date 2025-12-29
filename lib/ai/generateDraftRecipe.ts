@@ -68,6 +68,7 @@ const draftRecipeSchema = z.object({
 
 const FORBIDDEN_QUANTITY_PATTERN =
   /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
+const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 
 const UNIT_ALIASES: Array<{ pattern: RegExp; unit: string }> = [
   { pattern: /\bkg\b/i, unit: 'kg' },
@@ -99,15 +100,49 @@ function buildPrompt(
   locationHint?: string | null,
   strictQuantities?: boolean
 ) {
-  return `You are an AI chef inspired by Malaysian home cooking. Propose a localized, inspired recipe (do NOT assert it is traditional).
+  const strictBlock = strictQuantities
+    ? `
+Quantity rules (STRICT):
+- Every ingredient MUST include a concrete numeric quantity for 1 serving.
+- quantityEn MUST use one of these formats:
+  - "<number> g", "<number> ml", "<number> tsp", "<number> tbsp", "<number> cup", "<number> piece"
+- quantityJa MUST use numeric quantities and Japanese units such as:
+  - "小さじ1", "大さじ1", "1カップ", "1個", "1本", "1枚", "1つ", "1束", "1房", "1杯"
+- Do NOT use vague words like "to taste", "as needed", "適量", "お好み", "少々".
+- For salt/sugar/oil/water, choose realistic small fixed amounts instead of vague wording (e.g., "0.8 g", "5 ml", "60 ml").
+`
+    : `
+Quantity rules (NORMAL):
+- Prefer concrete quantities, but a small number of "to taste" / "適量" is allowed only if absolutely necessary.
+`;
 
-Return ONLY JSON with this shape (no code fences):
+return `You are an AI chef inspired by Malaysian home cooking. Propose a localized, modern, inspired recipe (do NOT claim it is traditional or authentic).
+
+CRITICAL OUTPUT RULES:
+- Output ONLY valid JSON. No markdown. No code fences. No comments. No trailing commas.
+- The JSON must exactly match the schema described below.
+- All strings must be valid JSON strings.
+
+LANGUAGE RULES (very important):
+- English fields MUST be English only.
+- Japanese fields MUST be Japanese only.
+- Do NOT put English in Japanese fields using parentheses (e.g., "○○ (xx)") and do NOT add romanization in Japanese fields.
+- Proper nouns that must remain as-is are allowed, but keep them minimal.
+
+DESCRIPTION REQUIREMENT (must follow):
+- descriptionEn MUST explicitly say it is inspired/local-style and not guaranteed traditional.
+- descriptionJa MUST be the Japanese translation of descriptionEn with the same meaning.
+
+SERVING RULE:
+- servings MUST be exactly 1.
+
+Return ONLY JSON with this exact shape:
 {
   "recipe": {
     "titleEn": "string",
     "titleJa": "string",
-    "descriptionEn": "string (must mention it's inspired/local-style, not guaranteed traditional)",
-    "descriptionJa": "string (Japanese version of descriptionEn)",
+    "descriptionEn": "string",
+    "descriptionJa": "string",
     "region": "Malaysia",
     "servings": 1,
     "ingredients": [
@@ -128,16 +163,31 @@ Return ONLY JSON with this shape (no code fences):
     "tagsEn": ["string"],
     "tagsJa": ["string"]
   },
-  "imagePrompt": "English appetizing plated food photo prompt at 45-degree angle on clean background"
+  "imagePrompt": "string"
 }
 
-Main ingredient: ${ingredientName}
-User hints: ${hints || 'none'}
-Location hint: ${locationHint || 'none'}
-Rules: concise steps, include heating/allergy/hygiene in safetyNotes, servings=1, output JSON only.
-${strictQuantities ? 'All ingredients MUST have concrete numeric quantities with units for 1 serving. Use the format "<number> <unit>" (e.g., "90 g", "120 ml", "1 tbsp", "1 tsp", "1 cup", "1 piece"). Do NOT use vague terms like "to taste", "as needed", or Japanese equivalents. Notes should only describe prep (e.g., "sliced", "minced"), not quantities.' : ''}
-`
+IMAGE PROMPT RULES:
+- imagePrompt MUST be English only.
+- Make it a single sentence.
+- Must describe an appetizing plated food photo at a 45-degree angle, clean background, soft natural light.
+- Must include: "no text, no watermark, no hands, no people".
+- Keep it specific to the dish but avoid brand names.
+
+RECIPE GUIDELINES:
+- Use the main ingredient prominently.
+- Keep steps concise and practical for home cooking.
+- Include basic hygiene, heating, and allergy considerations in safetyNotes.
+- Avoid extreme claims (no medical claims).
+
+${strictBlock}
+
+Inputs:
+- Main ingredient: ${ingredientName}
+- User hints: ${hints || 'none'}
+- Location hint: ${locationHint || 'none'}
+`;
 }
+
 
 function extractText(result: GenResult | null | undefined): string | null {
   const candidates = result?.response?.candidates ?? result?.candidates ?? []
@@ -301,22 +351,56 @@ function parseQuantity(value: string) {
   return { amount, unit, note }
 }
 
+function hasJapaneseChars(value: string) {
+  return JAPANESE_CHAR_PATTERN.test(value)
+}
+
+function hasNoJapaneseChars(value: string) {
+  return !JAPANESE_CHAR_PATTERN.test(value)
+}
+
 function hasValidQuantity(value: string) {
   if (!value) return false
   if (FORBIDDEN_QUANTITY_PATTERN.test(value)) return false
   return /\d/.test(value)
 }
 
+function validateBilingualFields(payload: DraftRecipePayload) {
+  const recipe = payload.recipe
+  if (!hasNoJapaneseChars(recipe.titleEn)) return false
+  if (!hasNoJapaneseChars(recipe.descriptionEn)) return false
+  if (!hasJapaneseChars(recipe.titleJa)) return false
+  if (!hasJapaneseChars(recipe.descriptionJa)) return false
+
+  for (const step of recipe.steps) {
+    if (!hasNoJapaneseChars(step.textEn)) return false
+    if (!hasJapaneseChars(step.textJa)) return false
+  }
+
+  for (const item of recipe.ingredients) {
+    if (!hasNoJapaneseChars(item.nameEn)) return false
+    if (!hasNoJapaneseChars(item.quantityEn)) return false
+    if (item.notesEn && !hasNoJapaneseChars(item.notesEn)) return false
+    if (!hasJapaneseChars(item.nameJa)) return false
+    if (item.notesJa && !hasJapaneseChars(item.notesJa)) return false
+  }
+
+  return true
+}
+
 function validateIngredientQuantities(payload: DraftRecipePayload) {
   return payload.recipe.ingredients.every((item) => {
-    if (!hasValidQuantity(item.quantityEn) || !hasValidQuantity(item.quantityJa)) {
-      return false
-    }
     const parsedEn = parseQuantity(item.quantityEn)
     const parsedJa = parseQuantity(item.quantityJa)
-    const amount = parsedEn.amount ?? parsedJa.amount
-    const unit = parsedEn.unit ?? parsedJa.unit
-    return amount !== null && !!unit
+    const enValid =
+      hasValidQuantity(item.quantityEn) &&
+      parsedEn.amount !== null &&
+      !!parsedEn.unit
+    const jaValid =
+      hasValidQuantity(item.quantityJa) &&
+      parsedJa.amount !== null &&
+      !!parsedJa.unit
+    return enValid && jaValid
   })
 }
 
@@ -340,12 +424,12 @@ export async function generateDraftRecipe(
 
     let payload: DraftRecipePayload | null = null
     let lastPrompt = ''
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
       const prompt = buildPrompt(
         ingredientName,
         params.hints,
         params.locationHint,
-        attempt > 1
+        true
       )
       lastPrompt = prompt
       const result = await model.generateContent({
@@ -367,6 +451,11 @@ export async function generateDraftRecipe(
 
       if (!validateIngredientQuantities(parsed.data)) {
         console.error('Draft recipe quantities invalid')
+        continue
+      }
+
+      if (!validateBilingualFields(parsed.data)) {
+        console.error('Draft recipe language mix detected')
         continue
       }
 
