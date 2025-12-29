@@ -13,6 +13,7 @@ type DraftParams = {
   apiKey: string
   model: string
   skipCache?: boolean
+  dedupeRecipes?: RecipeWithIngredients[]
 }
 
 type DraftRecipePayload = z.infer<typeof draftRecipeSchema>
@@ -69,6 +70,7 @@ const draftRecipeSchema = z.object({
 const FORBIDDEN_QUANTITY_PATTERN =
   /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
+const TITLE_NORMALIZE_PATTERN = /[^a-z0-9]+/g
 
 const UNIT_ALIASES: Array<{ pattern: RegExp; unit: string }> = [
   { pattern: /\bkg\b/i, unit: 'kg' },
@@ -365,6 +367,57 @@ function hasValidQuantity(value: string) {
   return /\d/.test(value)
 }
 
+function normalizeTitle(value: string) {
+  return value.toLowerCase().replace(TITLE_NORMALIZE_PATTERN, '').trim()
+}
+
+function normalizeIngredient(value: string) {
+  return value.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+function uniqueStrings(values: string[]) {
+  return Array.from(new Set(values.filter(Boolean)))
+}
+
+function getMainIngredients(ingredients: string[], limit = 3) {
+  return uniqueStrings(ingredients.map(normalizeIngredient)).slice(0, limit)
+}
+
+function hasDuplicateCandidate(
+  payload: DraftRecipePayload,
+  existingRecipes: RecipeWithIngredients[]
+) {
+  if (existingRecipes.length === 0) return false
+
+  const generatedTitle = normalizeTitle(payload.recipe.titleEn)
+  if (!generatedTitle) return false
+
+  const generatedIngredients = getMainIngredients(
+    payload.recipe.ingredients.map((item) => item.nameEn)
+  )
+  if (generatedIngredients.length === 0) return false
+
+  for (const recipe of existingRecipes) {
+    const recipeTitle = normalizeTitle(recipe.nameEn || recipe.name)
+    if (!recipeTitle || recipeTitle !== generatedTitle) continue
+
+    const existingIngredients = uniqueStrings(
+      recipe.recipeIngredients.map((item) =>
+        normalizeIngredient(item.ingredient.name)
+      )
+    )
+    const overlapCount = generatedIngredients.filter((name) =>
+      existingIngredients.includes(name)
+    ).length
+    const overlapRatio = overlapCount / generatedIngredients.length
+    if (overlapRatio >= 0.5) {
+      return true
+    }
+  }
+
+  return false
+}
+
 function validateBilingualFields(payload: DraftRecipePayload) {
   const recipe = payload.recipe
   if (!hasNoJapaneseChars(recipe.titleEn)) return false
@@ -457,6 +510,13 @@ export async function generateDraftRecipe(
       if (!validateBilingualFields(parsed.data)) {
         console.error('Draft recipe language mix detected')
         continue
+      }
+
+      if (params.dedupeRecipes?.length) {
+        if (hasDuplicateCandidate(parsed.data, params.dedupeRecipes)) {
+          console.error('Draft recipe duplicate detected')
+          continue
+        }
       }
 
       payload = parsed.data
@@ -560,6 +620,7 @@ export async function generateDraftRecipe(
         status: CONTENT_STATUS_DRAFT,
         generationMetadata,
         imagePrompt: payload.imagePrompt,
+        generationIngredientId: primaryIngredient.id,
         recipeIngredients: {
           create: Array.from(recipeIngredientMap.entries()).map(
             ([ingredientId, info]) => ({

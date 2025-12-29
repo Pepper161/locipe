@@ -12,6 +12,7 @@ const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const MAX_RECIPES = 4
 const MAX_DRAFT_GENERATION = 2
+const MAX_EXISTING_RECIPES = 12
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
 
@@ -124,6 +125,43 @@ async function findIngredientAndRecipes(
   return { ingredient: matched, recipes }
 }
 
+async function fetchRecipesByIngredientId(
+  ingredientId: number,
+  excludeIds: number[]
+) {
+  return prisma.recipe.findMany({
+    where: {
+      ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+      OR: [
+        {
+          recipeIngredients: {
+            some: {
+              ingredientId,
+            },
+          },
+        },
+        { generationIngredientId: ingredientId },
+      ],
+    },
+    include: {
+      recipeIngredients: {
+        include: {
+          ingredient: {
+            select: {
+              id: true,
+              name: true,
+              aliases: true,
+              imageUrl: true,
+            },
+          },
+        },
+      },
+    },
+    take: MAX_EXISTING_RECIPES,
+    orderBy: [{ updatedAt: 'desc' }],
+  })
+}
+
 function splitRecipesByStatus(recipes: RecipeWithIngredients[]) {
   const official: RecipeWithIngredients[] = []
   const drafts: RecipeWithIngredients[] = []
@@ -205,6 +243,7 @@ async function generateDraftRecipes({
   apiKey,
   model,
   skipCache,
+  dedupeRecipes,
 }: {
   count: number
   ingredientName: string
@@ -213,8 +252,10 @@ async function generateDraftRecipes({
   apiKey: string
   model: string
   skipCache?: boolean
+  dedupeRecipes?: RecipeWithIngredients[]
 }) {
   const drafts: RecipeWithIngredients[] = []
+  const dedupeCandidates = dedupeRecipes ? [...dedupeRecipes] : []
   for (let i = 0; i < count; i += 1) {
     const draft = await generateDraftRecipe({
       ingredientName,
@@ -223,9 +264,11 @@ async function generateDraftRecipes({
       apiKey,
       model,
       skipCache,
+      dedupeRecipes: dedupeCandidates,
     })
     if (draft) {
       drafts.push(draft)
+      dedupeCandidates.push(draft)
     }
   }
   return drafts
@@ -360,6 +403,19 @@ CRITICAL:
     const { official, drafts: existingDrafts } = splitRecipesByStatus(recipes)
     let collected = dedupeRecipes([...official, ...existingDrafts])
 
+    if (ingredient) {
+      const excludeIds = collected
+        .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
+        .filter((value): value is number => value !== null)
+      const moreRecipes = await fetchRecipesByIngredientId(
+        ingredient.id,
+        excludeIds
+      )
+      if (moreRecipes.length > 0) {
+        collected = dedupeRecipes([...collected, ...moreRecipes])
+      }
+    }
+
     const need = Math.max(0, MAX_RECIPES - collected.length)
     console.info('[identify-ingredient] draft need', {
       need,
@@ -377,6 +433,7 @@ CRITICAL:
             apiKey,
             model: geminiModel,
             skipCache: true,
+            dedupeRecipes: collected,
           })
         : []
 
