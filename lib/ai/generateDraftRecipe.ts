@@ -429,7 +429,7 @@ export async function generateDraftRecipe(
         ingredientName,
         params.hints,
         params.locationHint,
-        true
+        attempt > 1
       )
       lastPrompt = prompt
       const result = await model.generateContent({

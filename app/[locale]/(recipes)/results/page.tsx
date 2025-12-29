@@ -120,7 +120,7 @@ export default async function ResultsPage({
   const baseIngredientName =
     ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
   const generateIngredientName =
-    primaryEnglish ?? ingredients[0]?.name ?? baseIngredientName
+    ingredients[0]?.name ?? primaryEnglish ?? baseIngredientName
   const primaryDisplayIngredient =
     locale === 'ja' ? ingredientJa ?? baseIngredientName : baseIngredientName
 

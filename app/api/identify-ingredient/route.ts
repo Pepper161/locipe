@@ -11,6 +11,7 @@ export const runtime = 'nodejs'
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const MAX_RECIPES = 4
+const MAX_DRAFT_GENERATION = 2
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
 
@@ -365,10 +366,11 @@ CRITICAL:
       collected: collected.length,
     })
 
+    const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
     const generatedDrafts =
-      need > 0
+      generateCount > 0
         ? await generateDraftRecipes({
-            count: 1,
+            count: generateCount,
             ingredientName: normalizedGeminiData.ingredientName,
             hints,
             locationHint,
@@ -383,7 +385,7 @@ CRITICAL:
     }
 
     console.info('[identify-ingredient] draft generated', {
-      requested: need,
+      requested: generateCount,
       generated: generatedDrafts.length,
     })
 
