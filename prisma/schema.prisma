@@ -53,6 +53,8 @@ model Recipe {
   imageStatus        ImageStatus   @default(NONE)
   imageError         String?
   imageGeneratedAt   DateTime?
+  generationIngredientId Int?
+  generationIngredient   Ingredient? @relation("GenerationIngredient", fields: [generationIngredientId], references: [id])
 
   // レシピに紐づく「レシピ中の材料」
   recipeIngredients RecipeIngredient[]
@@ -78,6 +80,8 @@ model Ingredient {
   imageUrl String? // 例: Supabase Storage に保存した URL
 
   status ContentStatus @default(OFFICIAL)
+
+  generationRecipes Recipe[] @relation("GenerationIngredient")
 
   // レシピとの多対多
   recipeIngredients RecipeIngredient[]

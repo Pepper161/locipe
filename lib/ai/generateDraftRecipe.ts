@@ -13,6 +13,7 @@ type DraftParams = {
   apiKey: string
   model: string
   skipCache?: boolean
+  dedupeRecipes?: RecipeWithIngredients[]
 }
 
 type DraftRecipePayload = z.infer<typeof draftRecipeSchema>
@@ -23,6 +24,8 @@ type GenResult = {
   response?: { candidates?: GenCandidate[] }
   candidates?: GenCandidate[]
 }
+
+const nowMs = () => Date.now()
 
 const DESCRIPTION_SUFFIX = ' (AI Generated Draft)'
 const DESCRIPTION_SUFFIX_JA = '（AI生成の下書き）'
@@ -69,6 +72,7 @@ const draftRecipeSchema = z.object({
 const FORBIDDEN_QUANTITY_PATTERN =
   /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
+const TITLE_NORMALIZE_PATTERN = /[^a-z0-9]+/g
 
 const UNIT_ALIASES: Array<{ pattern: RegExp; unit: string }> = [
   { pattern: /\bkg\b/i, unit: 'kg' },
@@ -365,6 +369,57 @@ function hasValidQuantity(value: string) {
   return /\d/.test(value)
 }
 
+function normalizeTitle(value: string) {
+  return value.toLowerCase().replace(TITLE_NORMALIZE_PATTERN, '').trim()
+}
+
+function normalizeIngredient(value: string) {
+  return value.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+function uniqueStrings(values: string[]) {
+  return Array.from(new Set(values.filter(Boolean)))
+}
+
+function getMainIngredients(ingredients: string[], limit = 3) {
+  return uniqueStrings(ingredients.map(normalizeIngredient)).slice(0, limit)
+}
+
+function hasDuplicateCandidate(
+  payload: DraftRecipePayload,
+  existingRecipes: RecipeWithIngredients[]
+) {
+  if (existingRecipes.length === 0) return false
+
+  const generatedTitle = normalizeTitle(payload.recipe.titleEn)
+  if (!generatedTitle) return false
+
+  const generatedIngredients = getMainIngredients(
+    payload.recipe.ingredients.map((item) => item.nameEn)
+  )
+  if (generatedIngredients.length === 0) return false
+
+  for (const recipe of existingRecipes) {
+    const recipeTitle = normalizeTitle(recipe.nameEn || recipe.name)
+    if (!recipeTitle || recipeTitle !== generatedTitle) continue
+
+    const existingIngredients = uniqueStrings(
+      recipe.recipeIngredients.map((item) =>
+        normalizeIngredient(item.ingredient.name)
+      )
+    )
+    const overlapCount = generatedIngredients.filter((name) =>
+      existingIngredients.includes(name)
+    ).length
+    const overlapRatio = overlapCount / generatedIngredients.length
+    if (overlapRatio >= 0.5) {
+      return true
+    }
+  }
+
+  return false
+}
+
 function validateBilingualFields(payload: DraftRecipePayload) {
   const recipe = payload.recipe
   if (!hasNoJapaneseChars(recipe.titleEn)) return false
@@ -425,6 +480,7 @@ export async function generateDraftRecipe(
     let payload: DraftRecipePayload | null = null
     let lastPrompt = ''
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const attemptStart = nowMs()
       const prompt = buildPrompt(
         ingredientName,
         params.hints,
@@ -432,34 +488,74 @@ export async function generateDraftRecipe(
         attempt > 1
       )
       lastPrompt = prompt
+      const modelStart = nowMs()
       const result = await model.generateContent({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
       })
+      const modelMs = nowMs() - modelStart
 
       const text = extractText(result)
       const jsonText = text ? extractJsonBlock(text) : null
       if (!jsonText) {
-        console.error('Draft recipe JSON missing')
+        console.error('Draft recipe JSON missing', { attempt, modelMs })
         continue
       }
 
+      const parseStart = nowMs()
       const parsed = draftRecipeSchema.safeParse(JSON.parse(jsonText))
+      const parseMs = nowMs() - parseStart
       if (!parsed.success) {
-        console.error('Draft recipe validation failed', parsed.error.flatten())
+        console.error('Draft recipe validation failed', {
+          attempt,
+          modelMs,
+          parseMs,
+          error: parsed.error.flatten(),
+        })
         continue
       }
 
+      const validateStart = nowMs()
       if (!validateIngredientQuantities(parsed.data)) {
-        console.error('Draft recipe quantities invalid')
+        console.error('Draft recipe quantities invalid', { attempt, modelMs })
         continue
       }
 
       if (!validateBilingualFields(parsed.data)) {
-        console.error('Draft recipe language mix detected')
+        console.error('Draft recipe language mix detected', {
+          attempt,
+          modelMs,
+        })
         continue
+      }
+      const validateMs = nowMs() - validateStart
+
+      let dedupeMs = 0
+      if (params.dedupeRecipes?.length) {
+        const dedupeStart = nowMs()
+        if (hasDuplicateCandidate(parsed.data, params.dedupeRecipes)) {
+          dedupeMs = nowMs() - dedupeStart
+          console.error('Draft recipe duplicate detected', {
+            attempt,
+            modelMs,
+            parseMs,
+            validateMs,
+            dedupeMs,
+          })
+          continue
+        }
+        dedupeMs = nowMs() - dedupeStart
       }
 
       payload = parsed.data
+      const attemptMs = nowMs() - attemptStart
+      console.info('[draft-recipe] attempt stats', {
+        attempt,
+        modelMs,
+        parseMs,
+        validateMs,
+        dedupeMs,
+        totalMs: attemptMs,
+      })
       break
     }
 
@@ -560,6 +656,7 @@ export async function generateDraftRecipe(
         status: CONTENT_STATUS_DRAFT,
         generationMetadata,
         imagePrompt: payload.imagePrompt,
+        generationIngredientId: primaryIngredient.id,
         recipeIngredients: {
           create: Array.from(recipeIngredientMap.entries()).map(
             ([ingredientId, info]) => ({
