@@ -1,4 +1,5 @@
-﻿import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
 import { prisma } from '@/lib/prisma'
 import { normalizeIngredientTerms } from '@/lib/ingredients'
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
   try {
     if (!apiKey) {
       return NextResponse.json(
-        { error: 'Gemini APIキーが設定されていません。' },
+        { error: 'Gemini API?????????????' },
         { status: 500 }
       )
     }
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
     const ingredientName = payload?.ingredientName?.trim()
     if (!ingredientName) {
       return NextResponse.json(
-        { error: '食材情報が不足しています。' },
+        { error: '?????????????' },
         { status: 400 }
       )
     }
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
 
     if (!draft) {
       return NextResponse.json(
-        { error: 'レシピ生成に失敗しました。' },
+        { error: '?????????????' },
         { status: 502 }
       )
     }
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Generate recipe failed', error)
     return NextResponse.json(
-      { error: 'レシピ生成に失敗しました。' },
+      { error: '?????????????' },
       { status: 500 }
     )
   }
@@ -92,9 +93,9 @@ async function fetchExistingRecipes(
   const whereIngredients = await prisma.ingredient.findMany({
     where: {
       OR: [
-        ...terms.map((term) => ({ name: { equals: term, mode: 'insensitive' } })),
-        ...terms.map((term) => ({ nameEn: { equals: term, mode: 'insensitive' } })),
-        ...terms.map((term) => ({ nameJa: { equals: term, mode: 'insensitive' } })),
+        ...terms.map((term) => ({ name: { equals: term, mode: Prisma.QueryMode.insensitive } })),
+        ...terms.map((term) => ({ nameEn: { equals: term, mode: Prisma.QueryMode.insensitive } })),
+        ...terms.map((term) => ({ nameJa: { equals: term, mode: Prisma.QueryMode.insensitive } })),
         { aliases: { hasSome: terms } },
       ],
     },
