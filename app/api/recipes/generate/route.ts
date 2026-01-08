@@ -1,5 +1,8 @@
 ﻿import { NextRequest, NextResponse } from 'next/server'
 import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
+import { prisma } from '@/lib/prisma'
+import { normalizeIngredientTerms } from '@/lib/ingredients'
+import type { RecipeWithIngredients } from '@/lib/types'
 
 export const runtime = 'nodejs'
 
@@ -18,6 +21,7 @@ export async function POST(request: NextRequest) {
     const payload = (await request.json()) as {
       ingredientName?: string | null
       hints?: string | null
+      excludeRecipeIds?: number[]
     }
 
     const ingredientName = payload?.ingredientName?.trim()
@@ -28,14 +32,38 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const draft = await generateDraftRecipe({
+    const excludeRecipeIds = Array.isArray(payload?.excludeRecipeIds)
+      ? payload.excludeRecipeIds.filter((id) => Number.isFinite(id))
+      : []
+
+    const existingRecipes = await fetchExistingRecipes(
       ingredientName,
-      hints: payload?.hints ?? null,
-      locationHint: 'No location data provided.',
-      apiKey,
-      model: geminiModel,
-      skipCache: true,
-    })
+      excludeRecipeIds
+    )
+
+    let draft =
+      (await generateDraftRecipe({
+        ingredientName,
+        hints: payload?.hints ?? null,
+        locationHint: 'No location data provided.',
+        apiKey,
+        model: geminiModel,
+        skipCache: true,
+        dedupeRecipes: existingRecipes,
+      })) ?? null
+
+    if (!draft) {
+      draft = await generateDraftRecipe({
+        ingredientName,
+        hints: payload?.hints ?? null,
+        locationHint: 'No location data provided.',
+        apiKey,
+        model: geminiModel,
+        skipCache: true,
+        allowLanguageFallback: true,
+        dedupeRecipes: existingRecipes,
+      })
+    }
 
     if (!draft) {
       return NextResponse.json(
@@ -52,4 +80,59 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+}
+
+async function fetchExistingRecipes(
+  ingredientName: string,
+  excludeRecipeIds: number[]
+): Promise<RecipeWithIngredients[]> {
+  const terms = normalizeIngredientTerms([ingredientName])
+  if (terms.length === 0) return []
+
+  const whereIngredients = await prisma.ingredient.findMany({
+    where: {
+      OR: [
+        ...terms.map((term) => ({ name: { equals: term, mode: 'insensitive' } })),
+        ...terms.map((term) => ({ nameEn: { equals: term, mode: 'insensitive' } })),
+        ...terms.map((term) => ({ nameJa: { equals: term, mode: 'insensitive' } })),
+        { aliases: { hasSome: terms } },
+      ],
+    },
+    select: { id: true },
+  })
+
+  const ingredientIds = whereIngredients.map((item) => item.id)
+  if (ingredientIds.length === 0) return []
+
+  return prisma.recipe.findMany({
+    where: {
+      ...(excludeRecipeIds.length ? { id: { notIn: excludeRecipeIds } } : {}),
+      OR: [
+        {
+          recipeIngredients: {
+            some: { ingredientId: { in: ingredientIds } },
+          },
+        },
+        { generationIngredientId: { in: ingredientIds } },
+      ],
+    },
+    include: {
+      recipeIngredients: {
+        include: {
+          ingredient: {
+            select: {
+              id: true,
+              name: true,
+              nameEn: true,
+              nameJa: true,
+              aliases: true,
+              imageUrl: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: [{ updatedAt: 'desc' }],
+    take: 20,
+  })
 }

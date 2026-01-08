@@ -32,6 +32,7 @@ const prisma = new PrismaClient({ adapter });
 
 type IngredientSeed = {
   name: string;
+  nameJa?: string;
   aliases: string[];
   imageUrl?: string;
 };
@@ -55,119 +56,148 @@ type RecipeSeed = {
   }[];
 };
 
+const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/;
+
+function findJapaneseAlias(aliases: string[]) {
+  return aliases.find((alias) => JAPANESE_CHAR_PATTERN.test(alias));
+}
+
 const ingredientSeeds: IngredientSeed[] = [
   {
     name: 'okra',
+    nameJa: '\u30aa\u30af\u30e9',
     aliases: ['bendi', "lady's finger", 'ladyfinger', 'ガンボ', 'オクラ'],
     imageUrl: '/images/ingredients/okra.jpg',
   },
   {
     name: 'kangkung',
+    nameJa: '\u7a7a\u82af\u83dc',
     aliases: ['water spinach', '空芯菜', 'カンクン'],
     imageUrl: '/images/ingredients/kangkung.jpg',
   },
   {
     name: 'eggplant',
+    nameJa: '\u30ca\u30b9',
     aliases: ['brinjal', 'ナス'],
     imageUrl: '/images/ingredients/eggplant.jpg',
   },
   {
     name: 'chicken thigh',
+    nameJa: '\u9d8f\u3082\u3082\u8089',
     aliases: ['ayam', '鶏もも肉'],
     imageUrl: '/images/ingredients/chicken-thigh.jpg',
   },
   {
     name: 'shrimp',
+    nameJa: '\u30a8\u30d3',
     aliases: ['udang', 'エビ'],
     imageUrl: '/images/ingredients/shrimp.jpg',
   },
   {
     name: 'squid',
+    nameJa: '\u30a4\u30ab',
     aliases: ['sotong', 'イカ'],
     imageUrl: '/images/ingredients/squid.jpg',
   },
   {
     name: 'coconut milk',
+    nameJa: '\u30b3\u30b3\u30ca\u30c3\u30c4\u30df\u30eb\u30af',
     aliases: ['santan', 'ココナッツミルク'],
     imageUrl: '/images/ingredients/coconut-milk.jpg',
   },
   {
     name: 'dried anchovies',
+    nameJa: '\u716e\u5e72\u3057',
     aliases: ['ikan bilis', '煮干し', 'アンチョビ'],
     imageUrl: '/images/ingredients/dried-anchovies.jpg',
   },
   {
     name: 'jasmine rice',
+    nameJa: '\u30b8\u30e3\u30b9\u30df\u30f3\u7c73',
     aliases: ['beras wangi', 'ジャスミンライス'],
     imageUrl: '/images/ingredients/jasmine-rice.jpg',
   },
   {
     name: 'rice noodles',
+    nameJa: '\u30d3\u30fc\u30d5\u30f3',
     aliases: ['bee hoon', 'bihun', 'ビーフン'],
     imageUrl: '/images/ingredients/rice-noodles.jpg',
   },
   {
     name: 'flat rice noodles',
+    nameJa: '\u30af\u30a4\u30c6\u30a3\u30a2\u30aa',
     aliases: ['kuey teow', 'kuay teow', 'クイティオ'],
     imageUrl: '/images/ingredients/flat-rice-noodles.jpg',
   },
   {
     name: 'lemongrass',
+    nameJa: '\u30ec\u30e2\u30f3\u30b0\u30e9\u30b9',
     aliases: ['serai', 'レモングラス'],
     imageUrl: '/images/ingredients/lemongrass.jpg',
   },
   {
     name: 'pandan leaf',
+    nameJa: '\u30d1\u30f3\u30c0\u30f3\u30ea\u30fc\u30d5',
     aliases: ['daun pandan', 'パンダンリーフ'],
     imageUrl: '/images/ingredients/pandan-leaf.jpg',
   },
   {
     name: 'red chili',
+    nameJa: '\u8d64\u5510\u8f9b\u5b50',
     aliases: ['cili merah', '赤唐辛子'],
     imageUrl: '/images/ingredients/red-chili.jpg',
   },
   {
     name: "bird's eye chili",
+    nameJa: '\u5c0f\u7c92\u5510\u8f9b\u5b50',
     aliases: ['cili padi', '小さい青唐辛子'],
     imageUrl: '/images/ingredients/birds-eye-chili.jpg',
   },
   {
     name: 'garlic',
+    nameJa: '\u306b\u3093\u306b\u304f',
     aliases: ['bawang putih', 'にんにく'],
     imageUrl: '/images/ingredients/garlic.jpg',
   },
   {
     name: 'shallot',
+    nameJa: '\u30a8\u30b7\u30e3\u30ed\u30c3\u30c8',
     aliases: ['bawang merah', '小玉ねぎ', 'エシャロット'],
     imageUrl: '/images/ingredients/shallot.jpg',
   },
   {
     name: 'ginger',
+    nameJa: '\u751f\u59dc',
     aliases: ['halia', '生姜'],
     imageUrl: '/images/ingredients/ginger.jpg',
   },
   {
     name: 'turmeric powder',
+    nameJa: '\u30bf\u30fc\u30e1\u30ea\u30c3\u30af\u30d1\u30a6\u30c0\u30fc',
     aliases: ['serbuk kunyit', 'ターメリックパウダー'],
     imageUrl: '/images/ingredients/turmeric-powder.jpg',
   },
   {
     name: 'cucumber',
+    nameJa: '\u304d\u3085\u3046\u308a',
     aliases: ['timun', 'きゅうり'],
     imageUrl: '/images/ingredients/cucumber.jpg',
   },
   {
     name: 'egg',
+    nameJa: '\u5375',
     aliases: ['telur', '卵'],
     imageUrl: '/images/ingredients/egg.jpg',
   },
   {
     name: 'coconut flakes',
+    nameJa: '\u30b3\u30b3\u30ca\u30c3\u30c4\u30d5\u30ec\u30fc\u30af',
     aliases: ['kelapa parut', 'ココナッツフレーク'],
     imageUrl: '/images/ingredients/coconut-flakes.jpg',
   },
   {
     name: 'soy sauce',
+    nameJa: '\u91a4\u6cb9',
     aliases: ['kicap', '醤油'],
     imageUrl: '/images/ingredients/soy-sauce.jpg',
   },
@@ -542,8 +572,18 @@ async function main() {
   const ingredientIdMap = new Map<string, number>();
 
   for (const ingredient of ingredientSeeds) {
-    const created = await prisma.ingredient.create({ data: ingredient });
-    const keys = [ingredient.name, ...ingredient.aliases];
+    const nameEn = ingredient.name;
+    const nameJa = ingredient.nameJa ?? findJapaneseAlias(ingredient.aliases) ?? '';
+    const created = await prisma.ingredient.create({
+      data: {
+        name: ingredient.name,
+        nameEn,
+        nameJa,
+        aliases: ingredient.aliases,
+        imageUrl: ingredient.imageUrl,
+      },
+    });
+    const keys = [ingredient.name, nameEn, nameJa, ...ingredient.aliases];
     keys.forEach((key) => ingredientIdMap.set(key.toLowerCase(), created.id));
   }
 

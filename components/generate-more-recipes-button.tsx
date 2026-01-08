@@ -9,9 +9,14 @@ import { Button } from '@/components/ui/button'
 type Props = {
   ingredientName: string
   hints?: string | null
+  excludeRecipeIds?: number[]
 }
 
-export function GenerateMoreRecipesButton({ ingredientName, hints }: Props) {
+export function GenerateMoreRecipesButton({
+  ingredientName,
+  hints,
+  excludeRecipeIds,
+}: Props) {
   const t = useTranslations('results')
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
@@ -27,7 +32,7 @@ export function GenerateMoreRecipesButton({ ingredientName, hints }: Props) {
       const response = await fetch('/api/recipes/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredientName, hints }),
+        body: JSON.stringify({ ingredientName, hints, excludeRecipeIds }),
       })
       if (!response.ok) {
         throw new Error('generate failed')

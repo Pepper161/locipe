@@ -128,6 +128,9 @@ npx prisma studio
 
 # Prismaマイグレーション
 npx prisma migrate dev
+
+# Reset database (drops and re-seeds)
+npx prisma migrate reset
 ```
 
 ## 🌐 多言語対応

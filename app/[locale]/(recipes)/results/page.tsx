@@ -117,10 +117,15 @@ export default async function ResultsPage({
       (!primaryEnglish ||
         candidate.toLowerCase() !== primaryEnglish.toLowerCase())
   )
+  const ingredientRecord = ingredients[0]
+  const ingredientNameEn =
+    ingredientRecord?.nameEn ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
+  const ingredientNameJa =
+    ingredientRecord?.nameJa ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
   const baseIngredientName =
-    ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
+    locale === 'ja' ? ingredientNameJa : ingredientNameEn
   const generateIngredientName =
-    ingredients[0]?.name ?? primaryEnglish ?? baseIngredientName
+    ingredientNameEn ?? primaryEnglish ?? baseIngredientName
   const primaryDisplayIngredient =
     locale === 'ja' ? ingredientJa ?? baseIngredientName : baseIngredientName
 
@@ -349,6 +354,7 @@ export default async function ResultsPage({
             <GenerateMoreRecipesButton
               ingredientName={generateIngredientName}
               hints={userHints}
+              excludeRecipeIds={recipes.map((recipe) => recipe.id)}
             />
           </div>
         )}

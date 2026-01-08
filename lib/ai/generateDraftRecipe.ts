@@ -14,6 +14,7 @@ type DraftParams = {
   model: string
   skipCache?: boolean
   dedupeRecipes?: RecipeWithIngredients[]
+  allowLanguageFallback?: boolean
 }
 
 type DraftRecipePayload = z.infer<typeof draftRecipeSchema>
@@ -208,18 +209,35 @@ function extractJsonBlock(text: string): string | null {
   return direct ? direct[0] : null
 }
 
-async function findOrCreateIngredient(name: string) {
+async function findOrCreateIngredient(name: string, nameJa?: string | null) {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Ingredient name required')
 
   const existing = await prisma.ingredient.findFirst({
     where: { name: { equals: trimmed, mode: 'insensitive' } },
   })
-  if (existing) return existing
+  if (existing) {
+    const updates: Prisma.IngredientUpdateInput = {}
+    if (trimmed && !existing.nameEn) {
+      updates.nameEn = trimmed
+    }
+    if (nameJa && !existing.nameJa) {
+      updates.nameJa = nameJa
+    }
+    if (Object.keys(updates).length > 0) {
+      return prisma.ingredient.update({
+        where: { id: existing.id },
+        data: updates,
+      })
+    }
+    return existing
+  }
 
   return prisma.ingredient.create({
     data: {
       name: trimmed,
+      nameEn: trimmed,
+      nameJa: nameJa ?? '',
       aliases: [],
       status: CONTENT_STATUS_DRAFT,
     },
@@ -244,7 +262,14 @@ async function findRecentDraft(ingredientName: string) {
       recipeIngredients: {
         include: {
           ingredient: {
-            select: { id: true, name: true, aliases: true, imageUrl: true },
+            select: {
+              id: true,
+              name: true,
+              nameEn: true,
+              nameJa: true,
+              aliases: true,
+              imageUrl: true,
+            },
           },
         },
       },
@@ -520,7 +545,7 @@ export async function generateDraftRecipe(
         continue
       }
 
-      if (!validateBilingualFields(parsed.data)) {
+      if (!validateBilingualFields(parsed.data) && !params.allowLanguageFallback) {
         console.error('Draft recipe language mix detected', {
           attempt,
           modelMs,
@@ -576,7 +601,7 @@ export async function generateDraftRecipe(
     const primaryIngredient = await findOrCreateIngredient(ingredientName)
     const ingredients = await Promise.all(
       payload.recipe.ingredients.map((item) =>
-        findOrCreateIngredient(item.nameEn)
+        findOrCreateIngredient(item.nameEn, item.nameJa)
       )
     )
 
@@ -675,6 +700,8 @@ export async function generateDraftRecipe(
               select: {
                 id: true,
                 name: true,
+                nameEn: true,
+                nameJa: true,
                 aliases: true,
                 imageUrl: true,
               },

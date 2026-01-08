@@ -1,7 +1,7 @@
 import { Ingredient, Prisma } from '@prisma/client'
 
 import { prisma } from './prisma'
-import { localizeRecipes } from './recipes'
+import { localizeIngredientName, localizeRecipes } from './recipes'
 import type {
   LocalizedRecipe,
   RecipeWithIngredients,
@@ -58,9 +58,11 @@ export async function findRecipesByIngredientTerms(
     return { ingredients: [], recipes: [] }
   }
 
-  const nameConditions: Prisma.IngredientWhereInput[] = terms.map((term) => ({
-    name: { equals: term, mode: 'insensitive' },
-  }))
+  const nameConditions: Prisma.IngredientWhereInput[] = terms.flatMap((term) => [
+    { name: { equals: term, mode: 'insensitive' } },
+    { nameEn: { equals: term, mode: 'insensitive' } },
+    { nameJa: { equals: term, mode: 'insensitive' } },
+  ])
 
   const whereConditions: Prisma.IngredientWhereInput[] = []
 
@@ -94,6 +96,8 @@ export async function findRecipesByIngredientTerms(
                     select: {
                       id: true,
                       name: true,
+                      nameEn: true,
+                      nameJa: true,
                       aliases: true,
                       imageUrl: true,
                     },
@@ -130,11 +134,13 @@ export async function findRecipesByIngredientTerms(
     return bTime - aTime
   })
 
+  const localizedIngredients = ingredients.map((ingredient) => ({
+    ...ingredient,
+    name: localizeIngredientName(ingredient, locale),
+  }))
+
   return {
-    ingredients,
-    recipes: localizeRecipes(
-      sortedRecipes.slice(0, limit),
-      locale
-    ),
+    ingredients: localizedIngredients,
+    recipes: localizeRecipes(sortedRecipes.slice(0, limit), locale),
   }
 }

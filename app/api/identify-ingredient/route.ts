@@ -98,9 +98,14 @@ async function findIngredientAndRecipes(
 
   const ingredients = await prisma.ingredient.findMany()
   const matched = ingredients.find((item: Ingredient) => {
-    const normalizedName = item.name.trim().toLowerCase()
-    if (candidates.has(normalizedName)) return true
-    return item.aliases.some((alias: string) => candidates.has(alias.trim().toLowerCase()))
+    const names = [item.name, item.nameEn, item.nameJa].filter(Boolean)
+    const hasNameMatch = names.some((name) =>
+      candidates.has(name.trim().toLowerCase())
+    )
+    if (hasNameMatch) return true
+    return item.aliases.some((alias: string) =>
+      candidates.has(alias.trim().toLowerCase())
+    )
   })
 
   if (!matched) {
@@ -118,14 +123,16 @@ async function findIngredientAndRecipes(
     include: {
       recipeIngredients: {
         include: {
-          ingredient: {
-            select: {
-              id: true,
-              name: true,
-              aliases: true,
-              imageUrl: true,
+            ingredient: {
+              select: {
+                id: true,
+                name: true,
+                nameEn: true,
+                nameJa: true,
+                aliases: true,
+                imageUrl: true,
+              },
             },
-          },
         },
       },
     },
@@ -156,14 +163,16 @@ async function fetchRecipesByIngredientId(
     include: {
       recipeIngredients: {
         include: {
-          ingredient: {
-            select: {
-              id: true,
-              name: true,
-              aliases: true,
-              imageUrl: true,
+            ingredient: {
+              select: {
+                id: true,
+                name: true,
+                nameEn: true,
+                nameJa: true,
+                aliases: true,
+                imageUrl: true,
+              },
             },
-          },
         },
       },
     },
@@ -215,14 +224,16 @@ async function fetchFallbackRecipes(limit: number, excludeIds: number[]) {
     include: {
       recipeIngredients: {
         include: {
-          ingredient: {
-            select: {
-              id: true,
-              name: true,
-              aliases: true,
-              imageUrl: true,
+            ingredient: {
+              select: {
+                id: true,
+                name: true,
+                nameEn: true,
+                nameJa: true,
+                aliases: true,
+                imageUrl: true,
+              },
             },
-          },
         },
       },
     },
