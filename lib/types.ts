@@ -23,6 +23,8 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
           select: {
             id: true
             name: true
+            nameEn: true
+            nameJa: true
             aliases: true
             imageUrl: true
           }

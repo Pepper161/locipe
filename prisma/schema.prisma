@@ -72,6 +72,8 @@ model Ingredient {
 
   // 代表名（例: "okra"）
   name    String
+  nameEn  String   @default("")
+  nameJa  String   @default("")
 
   // 別名やローカル名を配列で保持（例: ["lady's finger", "レディフィンガー"]）
   aliases String[] @default([])
