@@ -13,6 +13,7 @@ const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const MAX_RECIPES = 4
 const MAX_DRAFT_GENERATION = 2
 const MAX_EXISTING_RECIPES = 12
+const PROMPT_VERSION = 'v1'
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
@@ -98,7 +99,7 @@ async function findIngredientAndRecipes(
 
   const ingredients = await prisma.ingredient.findMany()
   const matched = ingredients.find((item: Ingredient) => {
-    const names = [item.name, item.nameEn, item.nameJa].filter(Boolean)
+    const names = [item.name, item.nameJa].filter(Boolean)
     const hasNameMatch = names.some((name) =>
       candidates.has(name.trim().toLowerCase())
     )
@@ -127,7 +128,6 @@ async function findIngredientAndRecipes(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
@@ -167,7 +167,6 @@ async function fetchRecipesByIngredientId(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
@@ -228,7 +227,6 @@ async function fetchFallbackRecipes(limit: number, excludeIds: number[]) {
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
@@ -259,8 +257,10 @@ function resolveDraftPrimaryIngredient(
 async function generateDraftRecipes({
   count,
   ingredientName,
+  ingredientId,
   hints,
   locationHint,
+  locale,
   apiKey,
   model,
   skipCache,
@@ -268,8 +268,10 @@ async function generateDraftRecipes({
 }: {
   count: number
   ingredientName: string
+  ingredientId?: number | null
   hints: string | null
   locationHint: string
+  locale: 'en' | 'ja'
   apiKey: string
   model: string
   skipCache?: boolean
@@ -280,8 +282,11 @@ async function generateDraftRecipes({
   for (let i = 0; i < count; i += 1) {
     const draft = await generateDraftRecipe({
       ingredientName,
+      ingredientIds: ingredientId ? [ingredientId] : undefined,
       hints,
       locationHint,
+      locale,
+      promptVersion: PROMPT_VERSION,
       apiKey,
       model,
       skipCache,
@@ -468,21 +473,23 @@ CRITICAL:
       collected: collected.length,
     })
 
-    const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
-    const generateStart = Date.now()
-    const generatedDrafts =
-      generateCount > 0
-        ? await generateDraftRecipes({
-            count: generateCount,
-            ingredientName: normalizedGeminiData.ingredientName,
-            hints,
-            locationHint,
-            apiKey,
-            model: geminiModel,
-            skipCache: true,
-            dedupeRecipes: collected,
-          })
-        : []
+  const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
+  const generateStart = Date.now()
+  const generatedDrafts =
+    generateCount > 0
+      ? await generateDraftRecipes({
+          count: generateCount,
+          ingredientName: normalizedGeminiData.ingredientName,
+          ingredientId: ingredient?.id,
+          hints,
+          locationHint,
+          locale,
+          apiKey,
+          model: geminiModel,
+          skipCache: true,
+          dedupeRecipes: collected,
+        })
+      : []
     const generateMs = Date.now() - generateStart
 
     if (generatedDrafts.length > 0) {

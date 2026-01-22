@@ -115,7 +115,6 @@ export async function generateRecipeImage({ recipeId }: Params) {
     select: {
       id: true,
       name: true,
-      nameEn: true,
       region: true,
       imageUrl: true,
       imagePrompt: true,
@@ -140,7 +139,7 @@ export async function generateRecipeImage({ recipeId }: Params) {
     return null
   }
 
-  const prompt = buildPrompt(recipe.nameEn || recipe.name, recipe.region, recipe.imagePrompt)
+  const prompt = buildPrompt(recipe.name, recipe.region, recipe.imagePrompt)
 
   await prisma.recipe.update({
     where: { id },

@@ -1,15 +1,19 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { z } from 'zod'
+import { createHash } from 'crypto'
 
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
-import type { RecipeWithIngredients } from '../types'
+import type { RecipeWithIngredients, SupportedLocale } from '../types'
 
 type DraftParams = {
   ingredientName: string
   region?: string | null
   hints?: string | null
   locationHint?: string | null
+  locale: SupportedLocale
+  promptVersion: string
+  ingredientIds?: number[]
   apiKey: string
   model: string
   skipCache?: boolean
@@ -103,7 +107,8 @@ function buildPrompt(
   ingredientName: string,
   hints?: string | null,
   locationHint?: string | null,
-  strictQuantities?: boolean
+  strictQuantities?: boolean,
+  forbiddenNames?: string[]
 ) {
   const strictBlock = strictQuantities
     ? `
@@ -186,6 +191,12 @@ RECIPE GUIDELINES:
 
 ${strictBlock}
 
+AVOID DUPLICATES (important):
+- Do NOT use these existing recipe names or near-identical variants:
+${(forbiddenNames && forbiddenNames.length > 0)
+  ? forbiddenNames.map((name) => `- ${name}`).join('\n')
+  : '- (none)'}
+
 Inputs:
 - Main ingredient: ${ingredientName}
 - User hints: ${hints || 'none'}
@@ -218,9 +229,6 @@ async function findOrCreateIngredient(name: string, nameJa?: string | null) {
   })
   if (existing) {
     const updates: Prisma.IngredientUpdateInput = {}
-    if (trimmed && !existing.nameEn) {
-      updates.nameEn = trimmed
-    }
     if (nameJa && !existing.nameJa) {
       updates.nameJa = nameJa
     }
@@ -236,7 +244,6 @@ async function findOrCreateIngredient(name: string, nameJa?: string | null) {
   return prisma.ingredient.create({
     data: {
       name: trimmed,
-      nameEn: trimmed,
       nameJa: nameJa ?? '',
       aliases: [],
       status: CONTENT_STATUS_DRAFT,
@@ -265,7 +272,6 @@ async function findRecentDraft(ingredientName: string) {
             select: {
               id: true,
               name: true,
-              nameEn: true,
               nameJa: true,
               aliases: true,
               imageUrl: true,
@@ -402,6 +408,95 @@ function normalizeIngredient(value: string) {
   return value.toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
+function uniqueSortedNumbers(values: number[]) {
+  return Array.from(new Set(values.filter(Number.isFinite))).sort((a, b) => a - b)
+}
+
+function buildInputHash({
+  ingredientIds,
+  locale,
+  region,
+  promptVersion,
+}: {
+  ingredientIds: number[]
+  locale: SupportedLocale
+  region?: string | null
+  promptVersion: string
+}) {
+  const ids = uniqueSortedNumbers(ingredientIds)
+  const payload = `v=${promptVersion}|loc=${locale}|reg=${region ?? ''}|ids=${ids.join(',')}`
+  return createHash('sha256').update(payload).digest('hex')
+}
+
+async function ensureGenerationRequest({
+  ingredientIds,
+  locale,
+  region,
+  promptVersion,
+  params,
+}: {
+  ingredientIds: number[]
+  locale: SupportedLocale
+  region?: string | null
+  promptVersion: string
+  params?: Prisma.JsonObject
+}) {
+  const inputHash = buildInputHash({
+    ingredientIds,
+    locale,
+    region,
+    promptVersion,
+  })
+
+  const ids = uniqueSortedNumbers(ingredientIds)
+
+  return prisma.$transaction(async (tx) => {
+    let request = await tx.generationRequest.findUnique({
+      where: { inputHash },
+    })
+
+    if (!request) {
+      try {
+        request = await tx.generationRequest.create({
+          data: {
+            inputHash,
+            locale,
+            region: region ?? null,
+            params: params ?? null,
+          },
+        })
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          request = await tx.generationRequest.findUnique({
+            where: { inputHash },
+          })
+        } else {
+          throw error
+        }
+      }
+    }
+
+    if (!request) {
+      throw new Error('Failed to create or resolve GenerationRequest')
+    }
+
+    if (ids.length > 0) {
+      await tx.generationRequestIngredient.createMany({
+        data: ids.map((ingredientId) => ({
+          requestId: request!.id,
+          ingredientId,
+        })),
+        skipDuplicates: true,
+      })
+    }
+
+    return request
+  })
+}
+
 function uniqueStrings(values: string[]) {
   return Array.from(new Set(values.filter(Boolean)))
 }
@@ -425,7 +520,7 @@ function hasDuplicateCandidate(
   if (generatedIngredients.length === 0) return false
 
   for (const recipe of existingRecipes) {
-    const recipeTitle = normalizeTitle(recipe.nameEn || recipe.name)
+    const recipeTitle = normalizeTitle(recipe.name)
     if (!recipeTitle || recipeTitle !== generatedTitle) continue
 
     const existingIngredients = uniqueStrings(
@@ -484,6 +579,40 @@ function validateIngredientQuantities(payload: DraftRecipePayload) {
   })
 }
 
+async function fetchExistingRecipesForDedupe({
+  generationRequestId,
+  generationIngredientId,
+}: {
+  generationRequestId?: number | null
+  generationIngredientId?: number | null
+}): Promise<RecipeWithIngredients[]> {
+  if (!generationRequestId && !generationIngredientId) return []
+
+  return prisma.recipe.findMany({
+    where: {
+      OR: [
+        generationRequestId ? { generationRequestId } : undefined,
+        generationIngredientId ? { generationIngredientId } : undefined,
+      ].filter(Boolean) as Prisma.RecipeWhereInput[],
+    },
+    include: {
+      recipeIngredients: {
+        include: {
+          ingredient: {
+            select: {
+              id: true,
+              name: true,
+              nameJa: true,
+              aliases: true,
+              imageUrl: true,
+            },
+          },
+        },
+      },
+    },
+  }) as unknown as Promise<RecipeWithIngredients[]>
+}
+
 export async function generateDraftRecipe(
   params: DraftParams
 ): Promise<RecipeWithIngredients | null> {
@@ -491,10 +620,67 @@ export async function generateDraftRecipe(
     const ingredientName = params.ingredientName.trim()
     if (!ingredientName) return null
 
+    const primaryIngredient = await findOrCreateIngredient(ingredientName)
+    const ingredientIds =
+      params.ingredientIds && params.ingredientIds.length > 0
+        ? params.ingredientIds
+        : [primaryIngredient.id]
+
+    const generationRequest = await ensureGenerationRequest({
+      ingredientIds,
+      locale: params.locale,
+      region: params.region ?? null,
+      promptVersion: params.promptVersion,
+      params: {
+        ingredientName,
+        hints: params.hints ?? null,
+        locationHint: params.locationHint ?? null,
+        promptVersion: params.promptVersion,
+      },
+    })
+
     if (!params.skipCache) {
       const cached = await findRecentDraft(ingredientName)
-      if (cached) return cached
+      if (cached) {
+        if (!cached.generationRequestId) {
+          return (await prisma.recipe.update({
+            where: { id: cached.id },
+            data: { generationRequestId: generationRequest.id },
+            include: {
+              recipeIngredients: {
+                include: {
+                  ingredient: {
+                    select: {
+                      id: true,
+                      name: true,
+                      nameJa: true,
+                      aliases: true,
+                      imageUrl: true,
+                    },
+                  },
+                },
+              },
+            },
+          })) as unknown as RecipeWithIngredients
+        }
+        return cached
+      }
     }
+
+    const existingFromRequest = await fetchExistingRecipesForDedupe({
+      generationRequestId: generationRequest.id,
+      generationIngredientId: primaryIngredient.id,
+    })
+    const dedupeCandidates = params.dedupeRecipes?.length
+      ? [...existingFromRequest, ...params.dedupeRecipes]
+      : existingFromRequest
+    const forbiddenNames = uniqueStrings(
+      dedupeCandidates.map((recipe) => recipe.name).filter(Boolean)
+    )
+    let forbiddenNormalized = new Set(
+      forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+    )
+    let duplicateRetryCount = 0
 
     const genAI = new GoogleGenerativeAI(params.apiKey)
     const model = genAI.getGenerativeModel({
@@ -510,7 +696,8 @@ export async function generateDraftRecipe(
         ingredientName,
         params.hints,
         params.locationHint,
-        attempt > 1
+        attempt > 1,
+        forbiddenNames
       )
       lastPrompt = prompt
       const modelStart = nowMs()
@@ -555,9 +742,10 @@ export async function generateDraftRecipe(
       const validateMs = nowMs() - validateStart
 
       let dedupeMs = 0
-      if (params.dedupeRecipes?.length) {
+      if (dedupeCandidates.length) {
         const dedupeStart = nowMs()
-        if (hasDuplicateCandidate(parsed.data, params.dedupeRecipes)) {
+        const generatedTitle = normalizeTitle(parsed.data.recipe.titleEn)
+        if (generatedTitle && forbiddenNormalized.has(generatedTitle)) {
           dedupeMs = nowMs() - dedupeStart
           console.error('Draft recipe duplicate detected', {
             attempt,
@@ -566,6 +754,32 @@ export async function generateDraftRecipe(
             validateMs,
             dedupeMs,
           })
+          if (duplicateRetryCount < 1) {
+            duplicateRetryCount += 1
+            forbiddenNames.push(parsed.data.recipe.titleEn)
+            forbiddenNormalized = new Set(
+              forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+            )
+          }
+          continue
+        }
+
+        if (hasDuplicateCandidate(parsed.data, dedupeCandidates)) {
+          dedupeMs = nowMs() - dedupeStart
+          console.error('Draft recipe duplicate detected', {
+            attempt,
+            modelMs,
+            parseMs,
+            validateMs,
+            dedupeMs,
+          })
+          if (duplicateRetryCount < 1) {
+            duplicateRetryCount += 1
+            forbiddenNames.push(parsed.data.recipe.titleEn)
+            forbiddenNormalized = new Set(
+              forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+            )
+          }
           continue
         }
         dedupeMs = nowMs() - dedupeStart
@@ -598,7 +812,6 @@ export async function generateDraftRecipe(
       ? payload.recipe.descriptionJa
       : `${payload.recipe.descriptionJa}${DESCRIPTION_SUFFIX_JA}`
 
-    const primaryIngredient = await findOrCreateIngredient(ingredientName)
     const ingredients = await Promise.all(
       payload.recipe.ingredients.map((item) =>
         findOrCreateIngredient(item.nameEn, item.nameJa)
@@ -659,6 +872,7 @@ export async function generateDraftRecipe(
       safetyNotesJa: payload.recipe.safetyNotesJa,
       tagsEn: payload.recipe.tagsEn,
       tagsJa: payload.recipe.tagsJa,
+      promptVersion: params.promptVersion,
     }
     if (params.hints) generationMetadata.hints = params.hints
     if (params.locationHint) generationMetadata.locationHint = params.locationHint
@@ -666,22 +880,20 @@ export async function generateDraftRecipe(
     const created = await prisma.recipe.create({
       data: {
         name: payload.recipe.titleEn,
-        nameEn: payload.recipe.titleEn,
         nameJa: payload.recipe.titleJa,
         description: descriptionEnWithSuffix,
-        descriptionEn: descriptionEnWithSuffix,
         descriptionJa: descriptionJaWithSuffix,
         imageUrl: null,
         baseServings: 1,
         spiceLevel: 0,
         region: payload.recipe.region,
         instructions: instructionsEn,
-        instructionsEn,
         instructionsJa,
         status: CONTENT_STATUS_DRAFT,
         generationMetadata,
         imagePrompt: payload.imagePrompt,
         generationIngredientId: primaryIngredient.id,
+        generationRequestId: generationRequest.id,
         recipeIngredients: {
           create: Array.from(recipeIngredientMap.entries()).map(
             ([ingredientId, info]) => ({
@@ -700,7 +912,6 @@ export async function generateDraftRecipe(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,

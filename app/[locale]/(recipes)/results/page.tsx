@@ -119,7 +119,7 @@ export default async function ResultsPage({
   )
   const ingredientRecord = ingredients[0]
   const ingredientNameEn =
-    ingredientRecord?.nameEn ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
+    ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
   const ingredientNameJa =
     ingredientRecord?.nameJa ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
   const baseIngredientName =

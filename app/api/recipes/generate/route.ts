@@ -3,12 +3,14 @@ import { Prisma } from '@prisma/client'
 import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
 import { prisma } from '@/lib/prisma'
 import { normalizeIngredientTerms } from '@/lib/ingredients'
+import { resolveRequestLocale } from '@/lib/request-locale'
 import type { RecipeWithIngredients } from '@/lib/types'
 
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
+const PROMPT_VERSION = 'v1'
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,16 +39,21 @@ export async function POST(request: NextRequest) {
       ? payload.excludeRecipeIds.filter((id) => Number.isFinite(id))
       : []
 
+    const locale = await resolveRequestLocale(request)
     const existingRecipes = await fetchExistingRecipes(
       ingredientName,
       excludeRecipeIds
     )
+    const ingredientIds = await fetchIngredientIds(ingredientName)
 
     let draft =
       (await generateDraftRecipe({
         ingredientName,
         hints: payload?.hints ?? null,
         locationHint: 'No location data provided.',
+        locale,
+        promptVersion: PROMPT_VERSION,
+        ingredientIds,
         apiKey,
         model: geminiModel,
         skipCache: true,
@@ -58,6 +65,9 @@ export async function POST(request: NextRequest) {
         ingredientName,
         hints: payload?.hints ?? null,
         locationHint: 'No location data provided.',
+        locale,
+        promptVersion: PROMPT_VERSION,
+        ingredientIds,
         apiKey,
         model: geminiModel,
         skipCache: true,
@@ -83,6 +93,24 @@ export async function POST(request: NextRequest) {
   }
 }
 
+async function fetchIngredientIds(ingredientName: string): Promise<number[]> {
+  const terms = normalizeIngredientTerms([ingredientName])
+  if (terms.length === 0) return []
+
+  const ingredients = await prisma.ingredient.findMany({
+    where: {
+      OR: [
+        ...terms.map((term) => ({ name: { equals: term, mode: Prisma.QueryMode.insensitive } })),
+        ...terms.map((term) => ({ nameJa: { equals: term, mode: Prisma.QueryMode.insensitive } })),
+        { aliases: { hasSome: terms } },
+      ],
+    },
+    select: { id: true },
+  })
+
+  return ingredients.map((item) => item.id)
+}
+
 async function fetchExistingRecipes(
   ingredientName: string,
   excludeRecipeIds: number[]
@@ -94,7 +122,6 @@ async function fetchExistingRecipes(
     where: {
       OR: [
         ...terms.map((term) => ({ name: { equals: term, mode: Prisma.QueryMode.insensitive } })),
-        ...terms.map((term) => ({ nameEn: { equals: term, mode: Prisma.QueryMode.insensitive } })),
         ...terms.map((term) => ({ nameJa: { equals: term, mode: Prisma.QueryMode.insensitive } })),
         { aliases: { hasSome: terms } },
       ],
@@ -124,7 +151,6 @@ async function fetchExistingRecipes(
             select: {
               id: true,
               name: true,
-              nameEn: true,
               nameJa: true,
               aliases: true,
               imageUrl: true,

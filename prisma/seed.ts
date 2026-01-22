@@ -38,15 +38,15 @@ type IngredientSeed = {
 };
 
 type RecipeSeed = {
-  nameEn: string;
+  name: string;
   nameJa: string;
-  descriptionEn?: string;
+  description?: string;
   descriptionJa?: string;
   imageUrl?: string;
   baseServings: number;
   spiceLevel: number;
   region?: string;
-  instructionsEn: string;
+  instructions: string;
   instructionsJa: string;
   items: {
     ingredient: string;
@@ -205,16 +205,16 @@ const ingredientSeeds: IngredientSeed[] = [
 
 const recipeSeeds: RecipeSeed[] = [
   {
-    nameEn: 'Nasi Lemak',
+    name: 'Nasi Lemak',
     nameJa: 'ナシレマッ (Nasi Lemak)',
-    descriptionEn:
+    description:
       "Malaysia's iconic coconut milk rice served with crispy ikan bilis, egg, and sambal.",
     descriptionJa: 'ココナッツミルクで炊いたご飯に、イカンビリスや卵を添えたマレーシアの国民食。',
     imageUrl: '/images/recipes/nasi-lemak.jpg',
     baseServings: 1,
     spiceLevel: 2,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Rinse jasmine rice and place it in a pot or rice cooker.',
       'Add coconut milk, water, pandan leaf, and a pinch of salt, then cook as usual.',
       'In a separate pan, fry dried anchovies until crisp and prepare boiled eggs and sliced cucumber.',
@@ -237,16 +237,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Kari Ayam',
+    name: 'Kari Ayam',
     nameJa: 'カリーアヤム (Kari Ayam)',
-    descriptionEn:
+    description:
       'A coconut milk-based chicken curry that pairs perfectly with rice or roti.',
     descriptionJa: 'ココナッツミルクベースのチキンカレー。ご飯にもロティにも合う定番家庭料理。',
     imageUrl: '/images/recipes/kari-ayam.jpg',
     baseServings: 1,
     spiceLevel: 3,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Cut chicken thighs into bite-sized pieces and season with a little salt.',
       'Heat oil in a pot and sauté sliced shallots, garlic, ginger, and lemongrass.',
       'Add turmeric powder and red chilies, stirring until fragrant.',
@@ -272,16 +272,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Meehun Goreng',
+    name: 'Meehun Goreng',
     nameJa: 'ミーフンゴレン (Meehun Goreng)',
-    descriptionEn:
+    description:
       'Light fried rice vermicelli often enjoyed for breakfast or as a quick snack.',
     descriptionJa: 'ビーフンを使った軽めの焼きそば。朝ごはんや軽食として人気の一品。',
     imageUrl: '/images/recipes/meehun-goreng.jpg',
     baseServings: 1,
     spiceLevel: 2,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Soak rice vermicelli in lukewarm water until softened, then drain.',
       'Heat oil in a pan and stir-fry garlic, shallots, and red chili.',
       'Add shrimp and kangkung, stir quickly, then add the noodles.',
@@ -304,16 +304,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Char Kuey Teow',
+    name: 'Char Kuey Teow',
     nameJa: 'チャークイティオ (Char Kuey Teow)',
-    descriptionEn:
+    description:
       'Penang-style flat rice noodles stir-fried over high heat with seafood and chili.',
     descriptionJa: '平たい米麺を強火で炒めたペナン発祥の人気屋台麺。',
     imageUrl: '/images/recipes/char-kuey-teow.jpg',
     baseServings: 1,
     spiceLevel: 2,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Loosen the flat rice noodles ahead of time.',
       'Heat a wok until very hot, add oil, and stir-fry the garlic.',
       'Add shrimp and squid, then toss in the noodles.',
@@ -338,16 +338,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Sambal Bendi',
+    name: 'Sambal Bendi',
     nameJa: 'サンバルオクラ (Sambal Bendi)',
-    descriptionEn:
+    description:
       'A spicy Malaysian side where okra is simmered in a rich sambal sauce.',
     descriptionJa: 'オクラをピリ辛サンバルで炒め煮にしたマレーシアの定番副菜。',
     imageUrl: '/images/recipes/sambal-okra.jpg',
     baseServings: 1,
     spiceLevel: 3,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Slice okra diagonally.',
       'Pound or finely chop garlic, shallots, and red chili into a paste.',
       'Heat oil in a pan and sauté the paste until fragrant.',
@@ -370,16 +370,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Sambal Kangkung',
+    name: 'Sambal Kangkung',
     nameJa: 'サンバルカンクン (Sambal Kangkung)',
-    descriptionEn:
+    description:
       'Quick-fried water spinach tossed with sambal for a punchy rice-side dish.',
     descriptionJa: '空芯菜をサンバルでさっと炒めた、ご飯が進む定番おかず。',
     imageUrl: '/images/recipes/sambal-kangkung.jpg',
     baseServings: 1,
     spiceLevel: 3,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Cut kangkung into 5 cm lengths and rinse.',
       'Chop garlic, shallots, and red chili.',
       'Heat oil in a pan and stir-fry the aromatics.',
@@ -402,16 +402,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Laksa Lemak',
+    name: 'Laksa Lemak',
     nameJa: 'ラクサレマック (Laksa Lemak)',
-    descriptionEn:
+    description:
       'A creamy coconut-based laksa with gentle heat and springy noodles.',
     descriptionJa: 'ココナッツミルクベースのクリーミーなラクサ。マイルドな辛さで食べやすい麺料理。',
     imageUrl: '/images/recipes/laksa-lemak.jpg',
     baseServings: 1,
     spiceLevel: 3,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Heat oil in a pot and sauté garlic, ginger, lemongrass, and red chili.',
       'Pour in coconut milk and water, bring to a boil, then reduce the heat.',
       'Add shrimp and cook through.',
@@ -437,16 +437,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Nasi Goreng Kampung',
+    name: 'Nasi Goreng Kampung',
     nameJa: 'ナシゴレンカンポン (Nasi Goreng Kampung)',
-    descriptionEn:
+    description:
       'Rustic kampung-style fried rice studded with anchovies and kangkung.',
     descriptionJa: 'イカンビリスとカンクンが入った、素朴でスパイシーなマレー風チャーハン。',
     imageUrl: '/images/recipes/nasi-goreng-kampung.jpg',
     baseServings: 1,
     spiceLevel: 3,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Prepare chilled rice and break up any clumps.',
       "Heat oil in a pan and stir-fry garlic, shallots, and bird's eye chilies.",
       'Add dried anchovies and cook until crispy.',
@@ -472,16 +472,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Ayam Goreng Kunyit',
+    name: 'Ayam Goreng Kunyit',
     nameJa: 'アヤムゴレンクニット (Ayam Goreng Kunyit)',
-    descriptionEn:
+    description:
       'Street-style fried chicken seasoned with turmeric for color and aroma.',
     descriptionJa: 'ターメリックで色付けしたチキンの素揚げ。屋台でも定番の一品。',
     imageUrl: '/images/recipes/ayam-goreng-kunyit.jpg',
     baseServings: 1,
     spiceLevel: 1,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Cut chicken thighs into bite-sized pieces.',
       'Rub with turmeric powder, salt, and a little soy sauce, then let rest for 10-15 minutes.',
       'Heat plenty of oil and fry the chicken until crisp.',
@@ -502,16 +502,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Sotong Masak Kunyit',
+    name: 'Sotong Masak Kunyit',
     nameJa: 'ソトンマサッククニット (Sotong Masak Kunyit)',
-    descriptionEn:
+    description:
       'Squid quickly stir-fried with turmeric and chilies for a speedy rice topper.',
     descriptionJa: 'イカをターメリックとチリで炒めた、ご飯が進むおかず。',
     imageUrl: '/images/recipes/sotong-masak-kunyit.jpg',
     baseServings: 1,
     spiceLevel: 2,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Slice squid into rings and pat dry.',
       'Coat with turmeric powder and a pinch of salt.',
       'Heat oil in a pan and sauté shallots and red chili.',
@@ -531,16 +531,16 @@ const recipeSeeds: RecipeSeed[] = [
     ],
   },
   {
-    nameEn: 'Coconut Turmeric Rice',
+    name: 'Coconut Turmeric Rice',
     nameJa: 'ココナッツ香るターメリックライス',
-    descriptionEn:
+    description:
       'Vibrant rice cooked with coconut milk and turmeric, perfect as a side.',
     descriptionJa: 'ターメリックとココナッツで色鮮やかに炊き上げたご飯。おかずの付け合わせにも最適。',
     imageUrl: '/images/recipes/turmeric-rice.jpg',
     baseServings: 1,
     spiceLevel: 0,
     region: 'MY',
-    instructionsEn: [
+    instructions: [
       'Rinse jasmine rice and place it in a pot or rice cooker.',
       'Add coconut milk, water, turmeric powder, and a pinch of salt.',
       'Cook as usual and fluff the rice when done.',
@@ -572,18 +572,16 @@ async function main() {
   const ingredientIdMap = new Map<string, number>();
 
   for (const ingredient of ingredientSeeds) {
-    const nameEn = ingredient.name;
     const nameJa = ingredient.nameJa ?? findJapaneseAlias(ingredient.aliases) ?? '';
     const created = await prisma.ingredient.create({
       data: {
         name: ingredient.name,
-        nameEn,
         nameJa,
         aliases: ingredient.aliases,
         imageUrl: ingredient.imageUrl,
       },
     });
-    const keys = [ingredient.name, nameEn, nameJa, ...ingredient.aliases];
+    const keys = [ingredient.name, nameJa, ...ingredient.aliases];
     keys.forEach((key) => ingredientIdMap.set(key.toLowerCase(), created.id));
   }
 
@@ -592,9 +590,7 @@ async function main() {
     const createdRecipe = await prisma.recipe.create({
       data: {
         ...recipeData,
-        name: recipe.nameJa,
-        description: recipe.descriptionJa ?? null,
-        instructions: recipe.instructionsJa,
+        description: recipe.description ?? null,
       },
     });
 

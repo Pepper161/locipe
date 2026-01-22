@@ -42,7 +42,6 @@ export async function GET(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,

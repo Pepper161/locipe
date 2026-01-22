@@ -60,7 +60,6 @@ export async function findRecipesByIngredientTerms(
 
   const nameConditions: Prisma.IngredientWhereInput[] = terms.flatMap((term) => [
     { name: { equals: term, mode: 'insensitive' } },
-    { nameEn: { equals: term, mode: 'insensitive' } },
     { nameJa: { equals: term, mode: 'insensitive' } },
   ])
 
@@ -96,7 +95,6 @@ export async function findRecipesByIngredientTerms(
                     select: {
                       id: true,
                       name: true,
-                      nameEn: true,
                       nameJa: true,
                       aliases: true,
                       imageUrl: true,

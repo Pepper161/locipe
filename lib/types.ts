@@ -23,7 +23,6 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
           select: {
             id: true
             name: true
-            nameEn: true
             nameJa: true
             aliases: true
             imageUrl: true
@@ -46,11 +45,8 @@ export type LocalizedRecipe = Omit<
   | 'name'
   | 'description'
   | 'instructions'
-  | 'nameEn'
   | 'nameJa'
-  | 'descriptionEn'
   | 'descriptionJa'
-  | 'instructionsEn'
   | 'instructionsJa'
 > & {
   name: string
