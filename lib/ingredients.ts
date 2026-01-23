@@ -170,10 +170,10 @@ export async function findRecipesByIngredientTerms(
       : {
           OR: [
             ...terms.map((term) => ({
-              name: { equals: term, mode: 'insensitive' },
+              name: { equals: term, mode: 'insensitive' as Prisma.QueryMode },
             })),
             ...terms.map((term) => ({
-              nameJa: { equals: term, mode: 'insensitive' },
+              nameJa: { equals: term, mode: 'insensitive' as Prisma.QueryMode },
             })),
             { aliases: { hasSome: terms } },
           ],

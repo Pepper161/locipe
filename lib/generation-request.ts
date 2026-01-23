@@ -50,7 +50,7 @@ export async function findOrCreateGenerationRequest(
             inputHash,
             locale: input.locale,
             region: input.region ?? null,
-            params: input.params ?? null,
+            params: input.params ?? undefined,
           },
         })
       } catch (error) {

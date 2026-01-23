@@ -44,9 +44,10 @@ export function ResultsRecipesClient({
 }: ResultsRecipesClientProps) {
   const t = useTranslations('results')
   const tCommon = useTranslations('common')
+  const shouldPoll = Boolean(generationPending && ingredientId)
   const [recipes, setRecipes] = useState<LocalizedRecipe[]>(initialRecipes)
   const [pollState, setPollState] = useState<PollState>(
-    generationPending && ingredientId ? 'pending' : 'idle'
+    shouldPoll ? 'pending' : 'idle'
   )
   const recipesRef = useRef(recipes)
 
@@ -55,8 +56,7 @@ export function ResultsRecipesClient({
   }, [recipes])
 
   useEffect(() => {
-    if (!generationPending || !ingredientId) {
-      setPollState('idle')
+    if (!shouldPoll) {
       return
     }
 
@@ -117,7 +117,6 @@ export function ResultsRecipesClient({
       scheduleNext()
     }
 
-    setPollState('pending')
     scheduleNext()
 
     return () => {
@@ -129,7 +128,7 @@ export function ResultsRecipesClient({
         controller.abort()
       }
     }
-  }, [generationPending, ingredientId, locale])
+  }, [shouldPoll, ingredientId, locale])
 
   return (
     <>

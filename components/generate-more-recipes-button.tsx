@@ -21,6 +21,8 @@ export function GenerateMoreRecipesButton({
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
 
+  type GeneratePayload = { error?: { message?: string; requestId?: string } } | null
+
   const handleClick = async () => {
     if (!ingredientName) {
       toast.error(t('generateMoreMissing'))
@@ -34,9 +36,9 @@ export function GenerateMoreRecipesButton({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ingredientName, hints, excludeRecipeIds }),
       })
-      let payload: { error?: { message?: string; requestId?: string } } | null = null
+      let payload: GeneratePayload = null
       try {
-        payload = (await response.json()) as typeof payload
+        payload = (await response.json()) as GeneratePayload
       } catch {
         payload = null
       }

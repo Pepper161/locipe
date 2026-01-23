@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Copy, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Badge } from '@/components/ui/badge'
@@ -27,21 +27,37 @@ export function IngredientDetailDialog({
   open,
   onClose,
 }: IngredientDetailDialogProps) {
-  const t = useTranslations('ingredientDialog')
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [imageStatus, setImageStatus] = useState<string>('NONE')
-  const [imageError, setImageError] = useState<string | null>(null)
-  const aliasList = useMemo(
-    () => (ingredient?.aliases ?? []).filter(Boolean),
-    [ingredient?.aliases]
-  )
+  if (!open || !ingredient) {
+    return null
+  }
 
-  useEffect(() => {
-    if (!ingredient) return
-    setImageUrl(ingredient.imageUrl ?? null)
-    setImageStatus(ingredient.imageStatus ?? 'NONE')
-    setImageError(ingredient.imageError ?? null)
-  }, [ingredient])
+  return (
+    <IngredientDetailDialogBody
+      key={ingredient.id}
+      ingredient={ingredient}
+      onClose={onClose}
+    />
+  )
+}
+
+function IngredientDetailDialogBody({
+  ingredient,
+  onClose,
+}: {
+  ingredient: IngredientDetail
+  onClose: () => void
+}) {
+  const t = useTranslations('ingredientDialog')
+  const [imageUrl, setImageUrl] = useState<string | null>(
+    ingredient.imageUrl ?? null
+  )
+  const [imageStatus, setImageStatus] = useState<string>(
+    ingredient.imageStatus ?? 'NONE'
+  )
+  const [imageError, setImageError] = useState<string | null>(
+    ingredient.imageError ?? null
+  )
+  const aliasList = (ingredient.aliases ?? []).filter(Boolean)
 
   useEffect(() => {
     if (!ingredient || imageStatus !== 'PENDING') return
@@ -57,7 +73,7 @@ export function IngredientDetailDialog({
         setImageUrl(payload.imageUrl ?? null)
         setImageStatus(payload.imageStatus ?? 'NONE')
         setImageError(payload.imageError ?? null)
-      } catch (error) {
+      } catch {
         setImageError(t('generateFailed'))
         setImageStatus('FAILED')
       }
@@ -65,17 +81,13 @@ export function IngredientDetailDialog({
     return () => clearInterval(interval)
   }, [ingredient, imageStatus, t])
 
-  if (!open || !ingredient) {
-    return null
-  }
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(
         [ingredient.name, ...aliasList].join(', ')
       )
-    } catch (error) {
-      console.error('Failed to copy ingredient names', error)
+    } catch {
+      console.error('Failed to copy ingredient names')
     }
   }
 
@@ -96,7 +108,7 @@ export function IngredientDetailDialog({
       setImageUrl(payload.imageUrl ?? null)
       setImageStatus(payload.imageStatus ?? 'NONE')
       setImageError(payload.imageError ?? null)
-    } catch (error) {
+    } catch {
       setImageStatus('FAILED')
       setImageError(t('generateFailed'))
     }

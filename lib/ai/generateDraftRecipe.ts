@@ -1,4 +1,5 @@
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai'
+import type { ObjectSchema } from '@google/generative-ai'
 import { z } from 'zod'
 
 import { randomUUID } from 'crypto'
@@ -93,69 +94,80 @@ const draftRecipeSchema = z.object({
   imagePrompt: z.string().min(1),
 })
 
-const draftRecipeJsonSchema = {
-  type: 'object',
+const RECIPE_REQUIRED_FIELDS: string[] = [
+  'titleEn',
+  'titleJa',
+  'descriptionEn',
+  'descriptionJa',
+  'region',
+  'servings',
+  'ingredients',
+  'steps',
+  'safetyNotesEn',
+  'safetyNotesJa',
+  'tagsEn',
+  'tagsJa',
+]
+
+const INGREDIENT_REQUIRED_FIELDS: string[] = [
+  'nameEn',
+  'nameJa',
+  'quantityEn',
+  'quantityJa',
+]
+
+const STEP_REQUIRED_FIELDS: string[] = ['order', 'textEn', 'textJa']
+
+const ingredientItemSchema: ObjectSchema = {
+  type: SchemaType.OBJECT,
+  required: INGREDIENT_REQUIRED_FIELDS,
+  properties: {
+    nameEn: { type: SchemaType.STRING },
+    nameJa: { type: SchemaType.STRING },
+    quantityEn: { type: SchemaType.STRING },
+    quantityJa: { type: SchemaType.STRING },
+    notesEn: { type: SchemaType.STRING, nullable: true },
+    notesJa: { type: SchemaType.STRING, nullable: true },
+  },
+}
+
+const stepItemSchema: ObjectSchema = {
+  type: SchemaType.OBJECT,
+  required: STEP_REQUIRED_FIELDS,
+  properties: {
+    order: { type: SchemaType.INTEGER },
+    textEn: { type: SchemaType.STRING },
+    textJa: { type: SchemaType.STRING },
+  },
+}
+
+const recipeSchema: ObjectSchema = {
+  type: SchemaType.OBJECT,
+  required: RECIPE_REQUIRED_FIELDS,
+  properties: {
+    titleEn: { type: SchemaType.STRING },
+    titleJa: { type: SchemaType.STRING },
+    descriptionEn: { type: SchemaType.STRING },
+    descriptionJa: { type: SchemaType.STRING },
+    region: { type: SchemaType.STRING, format: 'enum', enum: ['Malaysia'] },
+    servings: { type: SchemaType.INTEGER },
+    ingredients: { type: SchemaType.ARRAY, items: ingredientItemSchema },
+    steps: { type: SchemaType.ARRAY, items: stepItemSchema },
+    safetyNotesEn: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+    safetyNotesJa: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+    tagsEn: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+    tagsJa: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+  },
+}
+
+const draftRecipeJsonSchema: ObjectSchema = {
+  type: SchemaType.OBJECT,
   required: ['recipe', 'imagePrompt'],
   properties: {
-    recipe: {
-      type: 'object',
-      required: [
-        'titleEn',
-        'titleJa',
-        'descriptionEn',
-        'descriptionJa',
-        'region',
-        'servings',
-        'ingredients',
-        'steps',
-        'safetyNotesEn',
-        'safetyNotesJa',
-        'tagsEn',
-        'tagsJa',
-      ],
-      properties: {
-        titleEn: { type: 'string' },
-        titleJa: { type: 'string' },
-        descriptionEn: { type: 'string' },
-        descriptionJa: { type: 'string' },
-        region: { type: 'string', format: 'enum', enum: ['Malaysia'] },
-        servings: { type: 'integer' },
-        ingredients: {
-          type: 'array',
-          items: {
-            type: 'object',
-            required: ['nameEn', 'nameJa', 'quantityEn', 'quantityJa'],
-            properties: {
-              nameEn: { type: 'string' },
-              nameJa: { type: 'string' },
-              quantityEn: { type: 'string' },
-              quantityJa: { type: 'string' },
-              notesEn: { type: 'string', nullable: true },
-              notesJa: { type: 'string', nullable: true },
-            },
-          },
-        },
-        steps: {
-          type: 'array',
-          items: {
-            type: 'object',
-            required: ['order', 'textEn', 'textJa'],
-            properties: {
-              order: { type: 'integer' },
-              textEn: { type: 'string' },
-              textJa: { type: 'string' },
-            },
-          },
-        },
-        safetyNotesEn: { type: 'array', items: { type: 'string' } },
-        safetyNotesJa: { type: 'array', items: { type: 'string' } },
-        tagsEn: { type: 'array', items: { type: 'string' } },
-        tagsJa: { type: 'array', items: { type: 'string' } },
-      },
-    },
-    imagePrompt: { type: 'string' },
+    recipe: recipeSchema,
+    imagePrompt: { type: SchemaType.STRING },
   },
-} as const
+}
 
 const FORBIDDEN_QUANTITY_PATTERN =
   /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
@@ -181,30 +193,6 @@ const STRICT_UNITS = [
 
 const NORMAL_UNITS = [
   ...STRICT_UNITS,
-  'cm',
-  'inch',
-  'oz',
-  'lb',
-  'dash',
-  'can',
-  'pack',
-] as const
-
-const ALLOWED_UNITS = [
-  'g',
-  'kg',
-  'ml',
-  'l',
-  'tsp',
-  'tbsp',
-  'cup',
-  'piece',
-  'clove',
-  'bunch',
-  'slice',
-  'pinch',
-  'stalk',
-  'leaf',
   'cm',
   'inch',
   'oz',
@@ -663,8 +651,10 @@ function isAllowedAmount(value: number | null) {
 
 function isAllowedUnit(unit: string | null, strictUnitsOnly: boolean) {
   if (!unit) return false
-  const allowed = strictUnitsOnly ? STRICT_UNITS : NORMAL_UNITS
-  return allowed.includes(unit as (typeof allowed)[number])
+  if (strictUnitsOnly) {
+    return (STRICT_UNITS as readonly string[]).includes(unit)
+  }
+  return (NORMAL_UNITS as readonly string[]).includes(unit)
 }
 
 function normalizeTitle(value: string) {
