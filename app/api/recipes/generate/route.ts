@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
       ingredientName?: string | null
       hints?: string | null
       excludeRecipeIds?: number[]
+      allowOverLimit?: boolean
     }
 
     const ingredientName = payload?.ingredientName?.trim()
@@ -117,7 +118,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    if (generationBaseCount >= 4) {
+    if (generationBaseCount >= 4 && !payload?.allowOverLimit) {
       return NextResponse.json({ ok: true, recipeId: null, generated: false })
     }
 

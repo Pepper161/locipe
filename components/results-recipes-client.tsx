@@ -50,6 +50,7 @@ export function ResultsRecipesClient({
     shouldPoll ? 'pending' : 'idle'
   )
   const recipesRef = useRef(recipes)
+  const lastFetchedLengthRef = useRef<number | null>(null)
 
   useEffect(() => {
     recipesRef.current = recipes
@@ -64,6 +65,7 @@ export function ResultsRecipesClient({
     let attempts = 0
     let timer: NodeJS.Timeout | null = null
     let controller: AbortController | null = null
+    lastFetchedLengthRef.current = null
 
     const stopPolling = (state: PollState) => {
       if (cancelled) return
@@ -98,13 +100,27 @@ export function ResultsRecipesClient({
         const nextRecipes = Array.isArray(payload?.recipes)
           ? payload.recipes
           : []
-        const prevLength = recipesRef.current.length
+        const prevFetchedLength = lastFetchedLengthRef.current
+        const fetchedIncreased =
+          typeof prevFetchedLength === 'number'
+            ? nextRecipes.length > prevFetchedLength
+            : nextRecipes.length > 0
+        lastFetchedLengthRef.current = nextRecipes.length
 
-        if (nextRecipes.length !== prevLength) {
-          setRecipes(nextRecipes)
+        if (nextRecipes.length > 0) {
+          const existing = recipesRef.current
+          const nextIds = new Set(nextRecipes.map((recipe) => recipe.id))
+          const merged = [
+            ...nextRecipes,
+            ...existing.filter((recipe) => !nextIds.has(recipe.id)),
+          ]
+          const minLength = Math.max(existing.length, 4)
+          const nextList =
+            merged.length >= minLength ? merged.slice(0, minLength) : merged
+          setRecipes(nextList)
         }
 
-        if (nextRecipes.length > prevLength || nextRecipes.length >= 4) {
+        if (fetchedIncreased || nextRecipes.length >= 4) {
           stopPolling('done')
           return
         }

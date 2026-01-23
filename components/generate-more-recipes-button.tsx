@@ -34,7 +34,12 @@ export function GenerateMoreRecipesButton({
       const response = await fetch('/api/recipes/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredientName, hints, excludeRecipeIds }),
+        body: JSON.stringify({
+          ingredientName,
+          hints,
+          excludeRecipeIds,
+          allowOverLimit: true,
+        }),
       })
       let payload: GeneratePayload = null
       try {

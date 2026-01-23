@@ -16,6 +16,8 @@ type ResultsPageProps = {
   searchParams?: SearchParamsInit | Promise<SearchParamsInit>
 }
 
+const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
+
 function parseSearchParam(value?: string | string[]): string[] {
   if (!value) {
     return []
@@ -111,8 +113,15 @@ export default async function ResultsPage({
         candidate.toLowerCase() !== primaryEnglish.toLowerCase())
   )
   const ingredientRecord = ingredients[0]
+  const firstNonJapaneseAlias = ingredientRecord?.aliases?.find(
+    (alias) => !JAPANESE_CHAR_PATTERN.test(alias)
+  )
   const ingredientNameEn =
-    ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
+    primaryEnglish ??
+    firstNonJapaneseAlias ??
+    ingredientRecord?.name ??
+    candidateTerms[0] ??
+    fallbackIngredient
   const ingredientNameJa =
     ingredientRecord?.nameJa ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
   const baseIngredientName =
