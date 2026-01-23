@@ -57,6 +57,12 @@ type RecipeSeed = {
 };
 
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/;
+const TITLE_NORMALIZE_PATTERN = /[^a-z0-9]+/g;
+const normalizeTitle = (value: string) => value.toLowerCase().replace(TITLE_NORMALIZE_PATTERN, "").trim();
+const normalizeTitleSafe = (value: string, fallback: string) => {
+  const normalized = normalizeTitle(value);
+  return normalized ? normalized : fallback;
+};
 
 function findJapaneseAlias(aliases: string[]) {
   return aliases.find((alias) => JAPANESE_CHAR_PATTERN.test(alias));
@@ -585,12 +591,16 @@ async function main() {
     keys.forEach((key) => ingredientIdMap.set(key.toLowerCase(), created.id));
   }
 
+  let recipeIndex = 0;
   for (const recipe of recipeSeeds) {
+    const fallbackKey = `t_seed_${recipeIndex.toString().padStart(4, "0")}`;
+    recipeIndex += 1;
     const { items, ...recipeData } = recipe;
     const createdRecipe = await prisma.recipe.create({
       data: {
         ...recipeData,
         description: recipe.description ?? null,
+        normalizedTitle: normalizeTitleSafe(recipe.name, fallbackKey),
       },
     });
 
@@ -623,3 +633,7 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
+
+
+
+

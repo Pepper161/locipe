@@ -26,6 +26,9 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
             nameJa: true
             aliases: true
             imageUrl: true
+            imageStatus: true
+            imageError: true
+            imageGeneratedAt: true
           }
         }
       }

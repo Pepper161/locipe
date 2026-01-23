@@ -49,6 +49,7 @@ model Recipe {
   // 作り方の手順。Markdown でもプレーンテキストでも可
   instructions   String
   instructionsJa String         @default("")
+  normalizedTitle String        @default("")
 
   status             ContentStatus @default(OFFICIAL)
   generationMetadata Json?
@@ -71,6 +72,7 @@ model Recipe {
 
   @@index([generationRequestId])
   @@index([generationIngredientId])
+  @@unique([generationIngredientId, normalizedTitle])
 }
 
 /// 材料（食材）
@@ -87,6 +89,10 @@ model Ingredient {
 
   // 材料の代表画像（一覧や詳細で表示する用）
   imageUrl String? // 例: Supabase Storage に保存した URL
+  imagePrompt   String?
+  imageStatus   ImageStatus @default(NONE)
+  imageError    String?
+  imageGeneratedAt DateTime?
 
   status ContentStatus @default(OFFICIAL)
 
@@ -170,3 +176,5 @@ model GenerationRequestIngredient {
   @@id([requestId, ingredientId])
   @@index([ingredientId])
 }
+
+

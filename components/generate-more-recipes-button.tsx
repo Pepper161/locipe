@@ -34,8 +34,17 @@ export function GenerateMoreRecipesButton({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ingredientName, hints, excludeRecipeIds }),
       })
+      let payload: { error?: { message?: string; requestId?: string } } | null = null
+      try {
+        payload = (await response.json()) as typeof payload
+      } catch {
+        payload = null
+      }
       if (!response.ok) {
-        throw new Error('generate failed')
+        const message = payload?.error?.message ?? t('generateMoreError')
+        const requestId = payload?.error?.requestId
+        toast.error(requestId ? `${message} (ID: ${requestId})` : message)
+        return
       }
       toast.success(t('generateMoreSuccess'))
       router.refresh()

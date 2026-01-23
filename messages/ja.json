@@ -64,6 +64,8 @@
     "alternativesLabel": "他に考えられる名称",
     "userHintsLabel": "入力したヒント",
     "noRecipes": "この食材を使ったレシピはまだ登録されていません",
+    "generationPending": "生成中（最大10秒で自動更新）",
+    "generationTimeout": "生成が完了しませんでした。更新してください。",
     "cta": "別の食材を探す",
     "generateMore": "\u30ec\u30b7\u30d4\u3092\u8ffd\u52a0\u751f\u6210",
     "generateMoreLoading": "\u751f\u6210\u4e2d...",
@@ -129,6 +131,9 @@
     "closeAria": "閉じる",
     "imageAlt": "{name}の写真",
     "imagePlaceholder": "写真は準備中です",
+    "generateButton": "画像を生成する",
+    "generating": "画像を生成しています...",
+    "generateFailed": "画像の生成に失敗しました。",
     "helper": "店員さんに聞くときは下記の名前が伝わりやすいです。画像とあわせて見せるとスムーズです。",
     "aliasesMissing": "別名情報はまだ登録されていません"
   },

@@ -1,10 +1,12 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { z } from 'zod'
-import { createHash } from 'crypto'
 
+import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
 import type { RecipeWithIngredients, SupportedLocale } from '../types'
+import { findOrCreateGenerationRequest } from '../generation-request'
+import { invalidateIngredientCache, normalizeIngredientLabel } from '../ingredients'
 
 type DraftParams = {
   ingredientName: string
@@ -30,12 +32,29 @@ type GenResult = {
   candidates?: GenCandidate[]
 }
 
+type ValidationIssue = {
+  code:
+    | 'json_missing'
+    | 'json_parse_error'
+    | 'schema_invalid'
+    | 'quantity_invalid'
+    | 'language_invalid'
+    | 'duplicate_name_exact'
+    | 'duplicate_name_similar'
+    | 'duplicate_ingredients_overlap'
+    | 'repair_failed'
+  field?: string
+  detail?: string
+}
+
 const nowMs = () => Date.now()
 
 const DESCRIPTION_SUFFIX = ' (AI Generated Draft)'
 const DESCRIPTION_SUFFIX_JA = '（AI生成の下書き）'
 const CACHE_WINDOW_MS = 24 * 60 * 60 * 1000
 const CONTENT_STATUS_DRAFT = 'DRAFT' as const
+const MAX_REPAIR_ATTEMPTS = 1
+const MAX_ALLOWED_AMOUNT = 1000
 
 const draftRecipeSchema = z.object({
   recipe: z.object({
@@ -74,34 +93,159 @@ const draftRecipeSchema = z.object({
   imagePrompt: z.string().min(1),
 })
 
+const draftRecipeJsonSchema = {
+  type: 'object',
+  required: ['recipe', 'imagePrompt'],
+  properties: {
+    recipe: {
+      type: 'object',
+      required: [
+        'titleEn',
+        'titleJa',
+        'descriptionEn',
+        'descriptionJa',
+        'region',
+        'servings',
+        'ingredients',
+        'steps',
+        'safetyNotesEn',
+        'safetyNotesJa',
+        'tagsEn',
+        'tagsJa',
+      ],
+      properties: {
+        titleEn: { type: 'string' },
+        titleJa: { type: 'string' },
+        descriptionEn: { type: 'string' },
+        descriptionJa: { type: 'string' },
+        region: { type: 'string', format: 'enum', enum: ['Malaysia'] },
+        servings: { type: 'integer' },
+        ingredients: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['nameEn', 'nameJa', 'quantityEn', 'quantityJa'],
+            properties: {
+              nameEn: { type: 'string' },
+              nameJa: { type: 'string' },
+              quantityEn: { type: 'string' },
+              quantityJa: { type: 'string' },
+              notesEn: { type: 'string', nullable: true },
+              notesJa: { type: 'string', nullable: true },
+            },
+          },
+        },
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['order', 'textEn', 'textJa'],
+            properties: {
+              order: { type: 'integer' },
+              textEn: { type: 'string' },
+              textJa: { type: 'string' },
+            },
+          },
+        },
+        safetyNotesEn: { type: 'array', items: { type: 'string' } },
+        safetyNotesJa: { type: 'array', items: { type: 'string' } },
+        tagsEn: { type: 'array', items: { type: 'string' } },
+        tagsJa: { type: 'array', items: { type: 'string' } },
+      },
+    },
+    imagePrompt: { type: 'string' },
+  },
+} as const
+
 const FORBIDDEN_QUANTITY_PATTERN =
   /to taste|as needed|as required|\u9069\u91cf|\u304a\u597d\u307f|\u5c11\u3005|\u9069\u5b9c/i
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 const TITLE_NORMALIZE_PATTERN = /[^a-z0-9]+/g
 
+const STRICT_UNITS = [
+  'g',
+  'kg',
+  'ml',
+  'l',
+  'tsp',
+  'tbsp',
+  'cup',
+  'piece',
+  'clove',
+  'bunch',
+  'slice',
+  'pinch',
+  'stalk',
+  'leaf',
+] as const
+
+const NORMAL_UNITS = [
+  ...STRICT_UNITS,
+  'cm',
+  'inch',
+  'oz',
+  'lb',
+  'dash',
+  'can',
+  'pack',
+] as const
+
+const ALLOWED_UNITS = [
+  'g',
+  'kg',
+  'ml',
+  'l',
+  'tsp',
+  'tbsp',
+  'cup',
+  'piece',
+  'clove',
+  'bunch',
+  'slice',
+  'pinch',
+  'stalk',
+  'leaf',
+  'cm',
+  'inch',
+  'oz',
+  'lb',
+  'dash',
+  'can',
+  'pack',
+] as const
+
 const UNIT_ALIASES: Array<{ pattern: RegExp; unit: string }> = [
-  { pattern: /\bkg\b/i, unit: 'kg' },
-  { pattern: /\bg\b|\bgrams?\b/i, unit: 'g' },
-  { pattern: /\bml\b/i, unit: 'ml' },
-  { pattern: /\bl\b|liter|litre/i, unit: 'l' },
-  { pattern: /\btbsp\b|tablespoon/i, unit: 'tbsp' },
-  { pattern: /\btsp\b|teaspoon/i, unit: 'tsp' },
+  { pattern: /\bkg\b|\d+kg\b/i, unit: 'kg' },
+  { pattern: /\bg\b|\d+g\b|\bgrams?\b|\bgr\b/i, unit: 'g' },
+  { pattern: /\bml\b|\d+ml\b|\bcc\b/i, unit: 'ml' },
+  { pattern: /\bl\b|\d+l\b|liter|litre/i, unit: 'l' },
+  { pattern: /\btbsp\b|tablespoon|\bT\b/i, unit: 'tbsp' },
+  { pattern: /\btsp\b|teaspoon|\bt\b/i, unit: 'tsp' },
   { pattern: /\bcup(s)?\b/i, unit: 'cup' },
   { pattern: /\bpiece(s)?\b|\bpc(s)?\b/i, unit: 'piece' },
   { pattern: /\bclove(s)?\b/i, unit: 'clove' },
+  { pattern: /\bbunch(es)?\b/i, unit: 'bunch' },
   { pattern: /\bstalk(s)?\b/i, unit: 'stalk' },
-  { pattern: /\bleaf\b/i, unit: 'leaf' },
+  { pattern: /\bleaf\b|\bleaves\b/i, unit: 'leaf' },
   { pattern: /\bcm\b/i, unit: 'cm' },
   { pattern: /\binch(es)?\b/i, unit: 'inch' },
   { pattern: /\bslice(s)?\b/i, unit: 'slice' },
   { pattern: /\bpinch\b/i, unit: 'pinch' },
+  { pattern: /\boz\b|ounce(s)?/i, unit: 'oz' },
+  { pattern: /\blb\b|pound(s)?/i, unit: 'lb' },
+  { pattern: /\bdash\b/i, unit: 'dash' },
+  { pattern: /\bcan(s)?\b/i, unit: 'can' },
+  { pattern: /\bpack(et)?(s)?\b/i, unit: 'pack' },
   { pattern: /\u5c0f\u3055\u3058/, unit: 'tsp' },
+  { pattern: /\u5c0f\u5339/, unit: 'tsp' },
   { pattern: /\u5927\u3055\u3058/, unit: 'tbsp' },
+  { pattern: /\u5927\u5339/, unit: 'tbsp' },
   { pattern: /\u30ab\u30c3\u30d7/, unit: 'cup' },
-  { pattern: /\u500b|\u672c|\u679a|\u3064|\u5207\u308c/, unit: 'piece' },
+  { pattern: /\u676f/, unit: 'cup' },
+  { pattern: /\u500b|\u672c|\u679a|\u3064|\u5207\u308c|\u7247/, unit: 'piece' },
   { pattern: /\u675f/, unit: 'bunch' },
-  { pattern: /\u623f/, unit: 'clove' },
-  { pattern: /\u676f/, unit: 'bowl' },
+  { pattern: /\u623f|\u304b\u3051/, unit: 'clove' },
+  { pattern: /\u3072\u3068\u3064\u307e\u307f/, unit: 'pinch' },
 ]
 function buildPrompt(
   ingredientName: string,
@@ -114,16 +258,16 @@ function buildPrompt(
     ? `
 Quantity rules (STRICT):
 - Every ingredient MUST include a concrete numeric quantity for 1 serving.
-- quantityEn MUST use one of these formats:
-  - "<number> g", "<number> ml", "<number> tsp", "<number> tbsp", "<number> cup", "<number> piece"
+- quantityEn MUST use numeric amounts with one of these units:
+  - g, kg, ml, l, tsp, tbsp, cup, piece, clove, bunch, slice, pinch, stalk, leaf
 - quantityJa MUST use numeric quantities and Japanese units such as:
-  - "小さじ1", "大さじ1", "1カップ", "1個", "1本", "1枚", "1つ", "1束", "1房", "1杯"
+  - "小さじ1", "大さじ1", "1カップ", "1個", "1本", "1枚", "1つ", "1束", "1房", "1切れ", "1片"
 - Do NOT use vague words like "to taste", "as needed", "適量", "お好み", "少々".
 - For salt/sugar/oil/water, choose realistic small fixed amounts instead of vague wording (e.g., "0.8 g", "5 ml", "60 ml").
 `
     : `
 Quantity rules (NORMAL):
-- Prefer concrete quantities, but a small number of "to taste" / "適量" is allowed only if absolutely necessary.
+- Prefer concrete quantities. Allowed units: ${NORMAL_UNITS.join(', ')}.
 `;
 
 return `You are an AI chef inspired by Malaysian home cooking. Propose a localized, modern, inspired recipe (do NOT claim it is traditional or authentic).
@@ -204,6 +348,46 @@ Inputs:
 `;
 }
 
+function buildCorrectionPrompt(
+  originalJson: string,
+  issues: ValidationIssue[],
+  strictQuantities?: boolean
+) {
+  const issueLines = issues
+    .map((issue) => {
+      const field = issue.field ? ` field=${issue.field}` : ''
+      const detail = issue.detail ? ` detail=${issue.detail}` : ''
+      return `- ${issue.code}${field}${detail}`
+    })
+    .join('\n')
+  const strictBlock = strictQuantities
+    ? `Quantity rules (STRICT):
+- Use numeric amounts and allowed units only.
+- Allowed units: ${STRICT_UNITS.join(', ')}.
+- Do NOT use vague words like "to taste", "as needed", "適量", "お好み", "少々".`
+    : `Quantity rules (NORMAL):
+- Use numeric amounts and allowed units whenever possible.
+- Allowed units: ${NORMAL_UNITS.join(', ')}.`
+
+  return `You are a JSON fixer. You will receive an invalid JSON for a recipe.
+Your task: FIX ONLY the invalid fields and return corrected JSON that matches the schema.
+
+CRITICAL:
+- Output ONLY valid JSON. No markdown. No extra text.
+- Do NOT change the recipe meaning or add new ingredients.
+- Do NOT change titles unless they are invalid.
+- Keep English fields English-only, Japanese fields Japanese-only.
+
+Issues to fix:
+${issueLines || '- (unknown issues)'}
+
+${strictBlock}
+
+Original JSON:
+${originalJson}
+`
+}
+
 
 function extractText(result: GenResult | null | undefined): string | null {
   const candidates = result?.response?.candidates ?? result?.candidates ?? []
@@ -220,6 +404,41 @@ function extractJsonBlock(text: string): string | null {
   return direct ? direct[0] : null
 }
 
+function buildFailureSample(jsonText: string, limit = 1200): string {
+  const safeSlice = jsonText.slice(0, limit)
+  try {
+    const parsed = JSON.parse(jsonText) as DraftRecipePayload
+    const sample = {
+      recipe: {
+        titleEn: parsed.recipe?.titleEn,
+        titleJa: parsed.recipe?.titleJa,
+        descriptionEn: parsed.recipe?.descriptionEn,
+        descriptionJa: parsed.recipe?.descriptionJa,
+        region: parsed.recipe?.region,
+        servings: parsed.recipe?.servings,
+        ingredients: (parsed.recipe?.ingredients ?? []).slice(0, 3).map((item) => ({
+          nameEn: item.nameEn,
+          nameJa: item.nameJa,
+          quantityEn: item.quantityEn,
+          quantityJa: item.quantityJa,
+          notesEn: item.notesEn,
+          notesJa: item.notesJa,
+        })),
+        steps: (parsed.recipe?.steps ?? []).slice(0, 2).map((step) => ({
+          order: step.order,
+          textEn: step.textEn,
+          textJa: step.textJa,
+        })),
+      },
+      imagePrompt: parsed.imagePrompt,
+    }
+    const serialized = JSON.stringify(sample)
+    return serialized.length > limit ? `${serialized.slice(0, limit)}...` : serialized
+  } catch {
+    return safeSlice.length > limit ? `${safeSlice.slice(0, limit)}...` : safeSlice
+  }
+}
+
 async function findOrCreateIngredient(name: string, nameJa?: string | null) {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Ingredient name required')
@@ -232,23 +451,45 @@ async function findOrCreateIngredient(name: string, nameJa?: string | null) {
     if (nameJa && !existing.nameJa) {
       updates.nameJa = nameJa
     }
+    const aliases = existing.aliases ?? []
+    const aliasMap = new Map<string, string>()
+    aliases.forEach((alias) => {
+      const normalized = normalizeIngredientLabel(alias)
+      if (normalized && !aliasMap.has(normalized)) {
+        aliasMap.set(normalized, alias)
+      }
+    })
+    ;[trimmed, nameJa ?? ''].filter(Boolean).forEach((value) => {
+      const normalized = normalizeIngredientLabel(value)
+      if (normalized && !aliasMap.has(normalized)) {
+        aliasMap.set(normalized, value.trim())
+      }
+    })
+    const nextAliases = Array.from(aliasMap.values())
+    if (nextAliases.length !== aliases.length) {
+      updates.aliases = nextAliases
+    }
     if (Object.keys(updates).length > 0) {
-      return prisma.ingredient.update({
+      const updated = await prisma.ingredient.update({
         where: { id: existing.id },
         data: updates,
       })
+      if (updates.aliases) invalidateIngredientCache()
+      return updated
     }
     return existing
   }
 
-  return prisma.ingredient.create({
+  const created = await prisma.ingredient.create({
     data: {
       name: trimmed,
       nameJa: nameJa ?? '',
-      aliases: [],
+      aliases: [trimmed, nameJa ?? ''].filter(Boolean),
       status: CONTENT_STATUS_DRAFT,
     },
   })
+  invalidateIngredientCache()
+  return created
 }
 
 async function findRecentDraft(ingredientName: string) {
@@ -275,6 +516,9 @@ async function findRecentDraft(ingredientName: string) {
               nameJa: true,
               aliases: true,
               imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
             },
           },
         },
@@ -381,8 +625,18 @@ function parseUnit(value: string): string | null {
 
 function parseQuantity(value: string) {
   const { quantity, note } = extractQuantityAndNote(value)
-  const amount = parseAmount(quantity)
-  const unit = parseUnit(quantity)
+  let amount = parseAmount(quantity)
+  let unit = parseUnit(quantity)
+
+  if (!unit && amount !== null && amount <= 10) {
+    unit = 'piece'
+  }
+
+  if (amount === null && /\bpinch\b|\u3072\u3068\u3064\u307e\u307f/i.test(quantity)) {
+    amount = 1
+    unit = 'pinch'
+  }
+
   return { amount, unit, note }
 }
 
@@ -397,104 +651,123 @@ function hasNoJapaneseChars(value: string) {
 function hasValidQuantity(value: string) {
   if (!value) return false
   if (FORBIDDEN_QUANTITY_PATTERN.test(value)) return false
-  return /\d/.test(value)
+  return /\d/.test(value) || /\bpinch\b|\u3072\u3068\u3064\u307e\u307f/i.test(value)
+}
+
+function isAllowedAmount(value: number | null) {
+  if (value === null) return false
+  if (!Number.isFinite(value)) return false
+  if (value <= 0) return false
+  return value <= MAX_ALLOWED_AMOUNT
+}
+
+function isAllowedUnit(unit: string | null, strictUnitsOnly: boolean) {
+  if (!unit) return false
+  const allowed = strictUnitsOnly ? STRICT_UNITS : NORMAL_UNITS
+  return allowed.includes(unit as (typeof allowed)[number])
 }
 
 function normalizeTitle(value: string) {
   return value.toLowerCase().replace(TITLE_NORMALIZE_PATTERN, '').trim()
 }
 
+function normalizeTitleSafe(value: string, fallback: string) {
+  const normalized = normalizeTitle(value)
+  return normalized ? normalized : fallback
+}
+
+function normalizeNameForDiff(value: string) {
+  const normalized = normalizeIngredientLabel(value)
+  if (normalized) return normalized
+  return value.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function buildIngredientNameSets(recipe: DraftRecipePayload['recipe']) {
+  const en = new Map<string, number>()
+  const ja = new Map<string, number>()
+  recipe.ingredients.forEach((item) => {
+    if (item.nameEn) {
+      const key = normalizeNameForDiff(item.nameEn)
+      en.set(key, (en.get(key) ?? 0) + 1)
+    }
+    if (item.nameJa) {
+      const key = normalizeNameForDiff(item.nameJa)
+      ja.set(key, (ja.get(key) ?? 0) + 1)
+    }
+  })
+  return { en, ja }
+}
+
+function isValidTitleEn(value: string) {
+  return value.trim().length > 0 && hasNoJapaneseChars(value)
+}
+
+function isValidTitleJa(value: string) {
+  return value.trim().length > 0 && hasJapaneseChars(value)
+}
+
+function evaluateRepairDiffGuard(
+  basePayload: DraftRecipePayload,
+  nextPayload: DraftRecipePayload
+) {
+  const reasons: string[] = []
+  const baseIngredients = basePayload.recipe.ingredients
+  const nextIngredients = nextPayload.recipe.ingredients
+  if (baseIngredients.length !== nextIngredients.length) {
+    reasons.push(
+      `ingredients_count_changed ${baseIngredients.length}=>${nextIngredients.length}`
+    )
+  }
+  const baseSets = buildIngredientNameSets(basePayload.recipe)
+  const nextSets = buildIngredientNameSets(nextPayload.recipe)
+  if (baseSets.en.size !== nextSets.en.size) {
+    reasons.push(
+      `ingredients_name_en_changed size ${baseSets.en.size}=>${nextSets.en.size}`
+    )
+  }
+  baseSets.en.forEach((count, name) => {
+    if (nextSets.en.get(name) !== count) {
+      reasons.push('ingredients_name_en_changed')
+    }
+  })
+  if (baseSets.ja.size !== nextSets.ja.size) {
+    reasons.push(
+      `ingredients_name_ja_changed size ${baseSets.ja.size}=>${nextSets.ja.size}`
+    )
+  }
+  baseSets.ja.forEach((count, name) => {
+    if (nextSets.ja.get(name) !== count) {
+      reasons.push('ingredients_name_ja_changed')
+    }
+  })
+  const baseSteps = basePayload.recipe.steps.length
+  const nextSteps = nextPayload.recipe.steps.length
+  if (Math.abs(baseSteps - nextSteps) > 1) {
+    reasons.push(`steps_count_changed ${baseSteps}=>${nextSteps}`)
+  }
+  const baseTitleEn = basePayload.recipe.titleEn
+  const nextTitleEn = nextPayload.recipe.titleEn
+  if (isValidTitleEn(baseTitleEn) && baseTitleEn !== nextTitleEn) {
+    reasons.push('titleEn_changed')
+  }
+  const baseTitleJa = basePayload.recipe.titleJa
+  const nextTitleJa = nextPayload.recipe.titleJa
+  if (isValidTitleJa(baseTitleJa) && baseTitleJa !== nextTitleJa) {
+    reasons.push('titleJa_changed')
+  }
+  return { ok: reasons.length === 0, reasons }
+}
+
+function isSimilarNormalizedName(a: string, b: string) {
+  if (!a || !b) return false
+  if (a === b) return true
+  const minLen = Math.min(a.length, b.length)
+  if (minLen < 6) return false
+  return a.includes(b) || b.includes(a)
+}
+
 function normalizeIngredient(value: string) {
   return value.toLowerCase().replace(/\s+/g, ' ').trim()
-}
-
-function uniqueSortedNumbers(values: number[]) {
-  return Array.from(new Set(values.filter(Number.isFinite))).sort((a, b) => a - b)
-}
-
-function buildInputHash({
-  ingredientIds,
-  locale,
-  region,
-  promptVersion,
-}: {
-  ingredientIds: number[]
-  locale: SupportedLocale
-  region?: string | null
-  promptVersion: string
-}) {
-  const ids = uniqueSortedNumbers(ingredientIds)
-  const payload = `v=${promptVersion}|loc=${locale}|reg=${region ?? ''}|ids=${ids.join(',')}`
-  return createHash('sha256').update(payload).digest('hex')
-}
-
-async function ensureGenerationRequest({
-  ingredientIds,
-  locale,
-  region,
-  promptVersion,
-  params,
-}: {
-  ingredientIds: number[]
-  locale: SupportedLocale
-  region?: string | null
-  promptVersion: string
-  params?: Prisma.JsonObject
-}) {
-  const inputHash = buildInputHash({
-    ingredientIds,
-    locale,
-    region,
-    promptVersion,
-  })
-
-  const ids = uniqueSortedNumbers(ingredientIds)
-
-  return prisma.$transaction(async (tx) => {
-    let request = await tx.generationRequest.findUnique({
-      where: { inputHash },
-    })
-
-    if (!request) {
-      try {
-        request = await tx.generationRequest.create({
-          data: {
-            inputHash,
-            locale,
-            region: region ?? null,
-            params: params ?? null,
-          },
-        })
-      } catch (error) {
-        if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002'
-        ) {
-          request = await tx.generationRequest.findUnique({
-            where: { inputHash },
-          })
-        } else {
-          throw error
-        }
-      }
-    }
-
-    if (!request) {
-      throw new Error('Failed to create or resolve GenerationRequest')
-    }
-
-    if (ids.length > 0) {
-      await tx.generationRequestIngredient.createMany({
-        data: ids.map((ingredientId) => ({
-          requestId: request!.id,
-          ingredientId,
-        })),
-        skipDuplicates: true,
-      })
-    }
-
-    return request
-  })
 }
 
 function uniqueStrings(values: string[]) {
@@ -563,18 +836,119 @@ function validateBilingualFields(payload: DraftRecipePayload) {
   return true
 }
 
-function validateIngredientQuantities(payload: DraftRecipePayload) {
+function collectLanguageIssues(payload: DraftRecipePayload): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+  const recipe = payload.recipe
+  if (!hasNoJapaneseChars(recipe.titleEn)) {
+    issues.push({ code: 'language_invalid', field: 'recipe.titleEn' })
+  }
+  if (!hasNoJapaneseChars(recipe.descriptionEn)) {
+    issues.push({ code: 'language_invalid', field: 'recipe.descriptionEn' })
+  }
+  if (!hasJapaneseChars(recipe.titleJa)) {
+    issues.push({ code: 'language_invalid', field: 'recipe.titleJa' })
+  }
+  if (!hasJapaneseChars(recipe.descriptionJa)) {
+    issues.push({ code: 'language_invalid', field: 'recipe.descriptionJa' })
+  }
+  recipe.steps.forEach((step, index) => {
+    if (!hasNoJapaneseChars(step.textEn)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.steps[${index}].textEn`,
+      })
+    }
+    if (!hasJapaneseChars(step.textJa)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.steps[${index}].textJa`,
+      })
+    }
+  })
+  recipe.ingredients.forEach((item, index) => {
+    if (!hasNoJapaneseChars(item.nameEn)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.ingredients[${index}].nameEn`,
+      })
+    }
+    if (!hasNoJapaneseChars(item.quantityEn)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.ingredients[${index}].quantityEn`,
+      })
+    }
+    if (item.notesEn && !hasNoJapaneseChars(item.notesEn)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.ingredients[${index}].notesEn`,
+      })
+    }
+    if (!hasJapaneseChars(item.nameJa)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.ingredients[${index}].nameJa`,
+      })
+    }
+    if (item.notesJa && !hasJapaneseChars(item.notesJa)) {
+      issues.push({
+        code: 'language_invalid',
+        field: `recipe.ingredients[${index}].notesJa`,
+      })
+    }
+  })
+  return issues
+}
+
+function collectQuantityIssues(
+  payload: DraftRecipePayload,
+  strictUnitsOnly: boolean
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+  payload.recipe.ingredients.forEach((item, index) => {
+    const parsedEn = parseQuantity(item.quantityEn)
+    const parsedJa = parseQuantity(item.quantityJa)
+    const enValid =
+      hasValidQuantity(item.quantityEn) &&
+      isAllowedAmount(parsedEn.amount) &&
+      isAllowedUnit(parsedEn.unit, strictUnitsOnly)
+    const jaValid =
+      hasValidQuantity(item.quantityJa) &&
+      isAllowedAmount(parsedJa.amount) &&
+      isAllowedUnit(parsedJa.unit, strictUnitsOnly)
+    if (!enValid) {
+      issues.push({
+        code: 'quantity_invalid',
+        field: `recipe.ingredients[${index}].quantityEn`,
+        detail: `value="${item.quantityEn}" amount=${parsedEn.amount ?? 'null'} unit=${parsedEn.unit ?? 'null'}`,
+      })
+    }
+    if (!jaValid) {
+      issues.push({
+        code: 'quantity_invalid',
+        field: `recipe.ingredients[${index}].quantityJa`,
+        detail: `value="${item.quantityJa}" amount=${parsedJa.amount ?? 'null'} unit=${parsedJa.unit ?? 'null'}`,
+      })
+    }
+  })
+  return issues
+}
+
+function validateIngredientQuantities(
+  payload: DraftRecipePayload,
+  strictUnitsOnly: boolean
+) {
   return payload.recipe.ingredients.every((item) => {
     const parsedEn = parseQuantity(item.quantityEn)
     const parsedJa = parseQuantity(item.quantityJa)
     const enValid =
       hasValidQuantity(item.quantityEn) &&
-      parsedEn.amount !== null &&
-      !!parsedEn.unit
+      isAllowedAmount(parsedEn.amount) &&
+      isAllowedUnit(parsedEn.unit, strictUnitsOnly)
     const jaValid =
       hasValidQuantity(item.quantityJa) &&
-      parsedJa.amount !== null &&
-      !!parsedJa.unit
+      isAllowedAmount(parsedJa.amount) &&
+      isAllowedUnit(parsedJa.unit, strictUnitsOnly)
     return enValid && jaValid
   })
 }
@@ -605,6 +979,9 @@ async function fetchExistingRecipesForDedupe({
               nameJa: true,
               aliases: true,
               imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
             },
           },
         },
@@ -626,7 +1003,7 @@ export async function generateDraftRecipe(
         ? params.ingredientIds
         : [primaryIngredient.id]
 
-    const generationRequest = await ensureGenerationRequest({
+    const generationRequest = await findOrCreateGenerationRequest({
       ingredientIds,
       locale: params.locale,
       region: params.region ?? null,
@@ -656,6 +1033,9 @@ export async function generateDraftRecipe(
                       nameJa: true,
                       aliases: true,
                       imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
                     },
                   },
                 },
@@ -680,17 +1060,72 @@ export async function generateDraftRecipe(
     let forbiddenNormalized = new Set(
       forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
     )
+    let forbiddenNormalizedList = Array.from(forbiddenNormalized)
     let duplicateRetryCount = 0
 
     const genAI = new GoogleGenerativeAI(params.apiKey)
-    const model = genAI.getGenerativeModel({
+    const modelWithSchema = genAI.getGenerativeModel({
       model: params.model,
-      generationConfig: { responseMimeType: 'application/json' },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: draftRecipeJsonSchema,
+      },
     })
+    const modelWithoutSchema = genAI.getGenerativeModel({
+      model: params.model,
+      generationConfig: {
+        responseMimeType: 'application/json',
+      },
+    })
+    let schemaFallbackUsed = false
+
+    const shouldRetryWithoutSchema = (error: unknown) => {
+      const message =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'string'
+            ? error
+            : ''
+      if (!message) return false
+      const lower = message.toLowerCase()
+      return (
+        lower.includes('response_schema') ||
+        lower.includes('unknown name') ||
+        lower.includes('proto field is not repeating')
+      )
+    }
+
+    const generateContent = async (prompt: string) => {
+      try {
+        return await modelWithSchema.generateContent({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        })
+      } catch (error) {
+        if (!schemaFallbackUsed && shouldRetryWithoutSchema(error)) {
+          schemaFallbackUsed = true
+          console.warn(
+            '[draft-recipe] responseSchema rejected; retrying without schema'
+          )
+          return await modelWithoutSchema.generateContent({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          })
+        }
+        throw error
+      }
+    }
 
     let payload: DraftRecipePayload | null = null
     let lastPrompt = ''
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const attemptSummaries: Array<{
+      attempt: number
+      success: boolean
+      reason?: string
+      modelMs: number
+      parseMs?: number
+      validateMs?: number
+    }> = []
+    attemptLoop: for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const attemptIssues: ValidationIssue[] = []
       const attemptStart = nowMs()
       const prompt = buildPrompt(
         ingredientName,
@@ -701,104 +1136,353 @@ export async function generateDraftRecipe(
       )
       lastPrompt = prompt
       const modelStart = nowMs()
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      })
+      const result = await generateContent(prompt)
       const modelMs = nowMs() - modelStart
 
       const text = extractText(result)
-      const jsonText = text ? extractJsonBlock(text) : null
-      if (!jsonText) {
+      let workingJsonText = text ? extractJsonBlock(text) : null
+      if (!workingJsonText) {
+        attemptIssues.push({ code: 'json_missing' })
         console.error('Draft recipe JSON missing', { attempt, modelMs })
+        attemptSummaries.push({
+          attempt,
+          success: false,
+          reason: 'json_missing',
+          modelMs,
+        })
         continue
       }
 
-      const parseStart = nowMs()
-      const parsed = draftRecipeSchema.safeParse(JSON.parse(jsonText))
-      const parseMs = nowMs() - parseStart
-      if (!parsed.success) {
-        console.error('Draft recipe validation failed', {
+      let parseMs: number | undefined
+      let validateMs: number | undefined
+      let lastRepairMs: number | undefined
+      let repairCount = 0
+      let basePayloadForDiff: DraftRecipePayload | null = null
+
+      while (true) {
+        let parsedJson: unknown
+        const parseStart = nowMs()
+        try {
+          parsedJson = JSON.parse(workingJsonText)
+        } catch (error) {
+          attemptIssues.push({
+            code: 'json_parse_error',
+            detail: error instanceof Error ? error.message : String(error),
+          })
+          parseMs = nowMs() - parseStart
+          console.error('Draft recipe JSON parse error', {
+            attempt,
+            modelMs,
+            parseMs,
+            issues: attemptIssues,
+            sample: buildFailureSample(workingJsonText),
+          })
+          attemptSummaries.push({
+            attempt,
+            success: false,
+            reason: 'json_parse_error',
+            modelMs,
+            parseMs,
+          })
+          continue attemptLoop
+        }
+        const parsed = draftRecipeSchema.safeParse(parsedJson)
+        parseMs = nowMs() - parseStart
+        if (!parsed.success) {
+          attemptIssues.push({
+            code: 'schema_invalid',
+            detail: JSON.stringify(parsed.error.flatten()),
+          })
+          if (repairCount < MAX_REPAIR_ATTEMPTS) {
+            const repairPrompt = buildCorrectionPrompt(
+              workingJsonText,
+              attemptIssues,
+              attempt > 1
+            )
+            const repairStart = nowMs()
+            const repairResult = await generateContent(repairPrompt)
+            lastRepairMs = nowMs() - repairStart
+            const repairText = extractText(repairResult)
+            const repairedJson = repairText ? extractJsonBlock(repairText) : null
+            if (repairedJson) {
+              workingJsonText = repairedJson
+              repairCount += 1
+              continue
+            }
+            attemptIssues.push({ code: 'repair_failed' })
+          }
+          console.error('Draft recipe validation failed', {
+            attempt,
+            modelMs,
+            parseMs,
+            repairMs: lastRepairMs,
+            error: parsed.error.flatten(),
+            issues: attemptIssues,
+            sample: buildFailureSample(workingJsonText),
+          })
+          attemptSummaries.push({
+            attempt,
+            success: false,
+            reason: 'schema_invalid',
+            modelMs,
+            parseMs,
+          })
+          continue attemptLoop
+        }
+
+        if (!basePayloadForDiff && repairCount === 0) {
+          basePayloadForDiff = parsed.data
+        }
+
+        if (repairCount > 0 && basePayloadForDiff) {
+          const diffResult = evaluateRepairDiffGuard(
+            basePayloadForDiff,
+            parsed.data
+          )
+          if (!diffResult.ok) {
+            attemptIssues.push({
+              code: 'repair_failed',
+              detail: diffResult.reasons.join(' | '),
+            })
+            console.error('Draft recipe repair diff guard failed', {
+              attempt,
+              modelMs,
+              parseMs,
+              repairMs: lastRepairMs,
+              reasons: diffResult.reasons,
+              issues: attemptIssues,
+              sample: buildFailureSample(workingJsonText),
+            })
+            attemptSummaries.push({
+              attempt,
+              success: false,
+              reason: 'repair_failed',
+              modelMs,
+              parseMs,
+            })
+            continue attemptLoop
+          }
+        }
+
+        const validateStart = nowMs()
+        const strictUnitsOnly = attempt > 1
+        if (!validateIngredientQuantities(parsed.data, strictUnitsOnly)) {
+          attemptIssues.push(...collectQuantityIssues(parsed.data, strictUnitsOnly))
+          validateMs = nowMs() - validateStart
+          if (repairCount < MAX_REPAIR_ATTEMPTS) {
+            const repairPrompt = buildCorrectionPrompt(
+              workingJsonText,
+              attemptIssues,
+              attempt > 1
+            )
+            const repairStart = nowMs()
+            const repairResult = await generateContent(repairPrompt)
+            lastRepairMs = nowMs() - repairStart
+            const repairText = extractText(repairResult)
+            const repairedJson = repairText ? extractJsonBlock(repairText) : null
+            if (repairedJson) {
+              workingJsonText = repairedJson
+              repairCount += 1
+              continue
+            }
+            attemptIssues.push({ code: 'repair_failed' })
+          }
+          console.error('Draft recipe quantities invalid', {
+            attempt,
+            modelMs,
+            parseMs,
+            validateMs,
+            repairMs: lastRepairMs,
+            issues: attemptIssues,
+            sample: buildFailureSample(workingJsonText),
+          })
+          attemptSummaries.push({
+            attempt,
+            success: false,
+            reason: 'quantity_invalid',
+            modelMs,
+            parseMs,
+            validateMs,
+          })
+          continue attemptLoop
+        }
+
+        if (!validateBilingualFields(parsed.data) && !params.allowLanguageFallback) {
+          attemptIssues.push(...collectLanguageIssues(parsed.data))
+          validateMs = nowMs() - validateStart
+          if (repairCount < MAX_REPAIR_ATTEMPTS) {
+            const repairPrompt = buildCorrectionPrompt(
+              workingJsonText,
+              attemptIssues,
+              attempt > 1
+            )
+            const repairStart = nowMs()
+            const repairResult = await generateContent(repairPrompt)
+            lastRepairMs = nowMs() - repairStart
+            const repairText = extractText(repairResult)
+            const repairedJson = repairText ? extractJsonBlock(repairText) : null
+            if (repairedJson) {
+              workingJsonText = repairedJson
+              repairCount += 1
+              continue
+            }
+            attemptIssues.push({ code: 'repair_failed' })
+          }
+          console.error('Draft recipe language mix detected', {
+            attempt,
+            modelMs,
+            parseMs,
+            validateMs,
+            repairMs: lastRepairMs,
+            issues: attemptIssues,
+            sample: buildFailureSample(workingJsonText),
+          })
+          attemptSummaries.push({
+            attempt,
+            success: false,
+            reason: 'language_invalid',
+            modelMs,
+            parseMs,
+            validateMs,
+          })
+          continue attemptLoop
+        }
+        validateMs = nowMs() - validateStart
+
+        let dedupeMs = 0
+        if (dedupeCandidates.length) {
+          const dedupeStart = nowMs()
+          const generatedTitle = normalizeTitle(parsed.data.recipe.titleEn)
+          if (generatedTitle && forbiddenNormalized.has(generatedTitle)) {
+            attemptIssues.push({ code: 'duplicate_name_exact' })
+            dedupeMs = nowMs() - dedupeStart
+            console.error('Draft recipe duplicate detected', {
+              reason: 'name_exact',
+              attempt,
+              modelMs,
+              parseMs,
+              validateMs,
+              dedupeMs,
+              issues: attemptIssues,
+              sample: buildFailureSample(workingJsonText),
+            })
+            if (duplicateRetryCount < 1) {
+              duplicateRetryCount += 1
+              forbiddenNames.push(parsed.data.recipe.titleEn)
+              forbiddenNormalized = new Set(
+                forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+              )
+              forbiddenNormalizedList = Array.from(forbiddenNormalized)
+            }
+            attemptSummaries.push({
+              attempt,
+              success: false,
+              reason: 'duplicate_name_exact',
+              modelMs,
+              parseMs,
+              validateMs,
+            })
+            continue attemptLoop
+          }
+
+          if (
+            generatedTitle &&
+            forbiddenNormalizedList.some((name) =>
+              isSimilarNormalizedName(name, generatedTitle)
+            )
+          ) {
+            attemptIssues.push({ code: 'duplicate_name_similar' })
+            dedupeMs = nowMs() - dedupeStart
+            console.error('Draft recipe duplicate detected', {
+              reason: 'name_similar',
+              attempt,
+              modelMs,
+              parseMs,
+              validateMs,
+              dedupeMs,
+              issues: attemptIssues,
+              sample: buildFailureSample(workingJsonText),
+            })
+            if (duplicateRetryCount < 1) {
+              duplicateRetryCount += 1
+              forbiddenNames.push(parsed.data.recipe.titleEn)
+              forbiddenNormalized = new Set(
+                forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+              )
+              forbiddenNormalizedList = Array.from(forbiddenNormalized)
+            }
+            attemptSummaries.push({
+              attempt,
+              success: false,
+              reason: 'duplicate_name_similar',
+              modelMs,
+              parseMs,
+              validateMs,
+            })
+            continue attemptLoop
+          }
+
+          if (hasDuplicateCandidate(parsed.data, dedupeCandidates)) {
+            attemptIssues.push({ code: 'duplicate_ingredients_overlap' })
+            dedupeMs = nowMs() - dedupeStart
+            console.error('Draft recipe duplicate detected', {
+              reason: 'ingredients_overlap',
+              attempt,
+              modelMs,
+              parseMs,
+              validateMs,
+              dedupeMs,
+              issues: attemptIssues,
+              sample: buildFailureSample(workingJsonText),
+            })
+            if (duplicateRetryCount < 1) {
+              duplicateRetryCount += 1
+              forbiddenNames.push(parsed.data.recipe.titleEn)
+              forbiddenNormalized = new Set(
+                forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
+              )
+              forbiddenNormalizedList = Array.from(forbiddenNormalized)
+            }
+            attemptSummaries.push({
+              attempt,
+              success: false,
+              reason: 'duplicate_ingredients_overlap',
+              modelMs,
+              parseMs,
+              validateMs,
+            })
+            continue attemptLoop
+          }
+          dedupeMs = nowMs() - dedupeStart
+        }
+
+        payload = parsed.data
+        const attemptMs = nowMs() - attemptStart
+        console.info('[draft-recipe] attempt stats', {
           attempt,
           modelMs,
           parseMs,
-          error: parsed.error.flatten(),
+          validateMs,
+          repairMs: lastRepairMs,
+          dedupeMs,
+          totalMs: attemptMs,
+          issues: attemptIssues,
         })
-        continue
-      }
-
-      const validateStart = nowMs()
-      if (!validateIngredientQuantities(parsed.data)) {
-        console.error('Draft recipe quantities invalid', { attempt, modelMs })
-        continue
-      }
-
-      if (!validateBilingualFields(parsed.data) && !params.allowLanguageFallback) {
-        console.error('Draft recipe language mix detected', {
+        attemptSummaries.push({
           attempt,
+          success: true,
           modelMs,
+          parseMs,
+          validateMs,
         })
-        continue
-      }
-      const validateMs = nowMs() - validateStart
-
-      let dedupeMs = 0
-      if (dedupeCandidates.length) {
-        const dedupeStart = nowMs()
-        const generatedTitle = normalizeTitle(parsed.data.recipe.titleEn)
-        if (generatedTitle && forbiddenNormalized.has(generatedTitle)) {
-          dedupeMs = nowMs() - dedupeStart
-          console.error('Draft recipe duplicate detected', {
-            attempt,
-            modelMs,
-            parseMs,
-            validateMs,
-            dedupeMs,
-          })
-          if (duplicateRetryCount < 1) {
-            duplicateRetryCount += 1
-            forbiddenNames.push(parsed.data.recipe.titleEn)
-            forbiddenNormalized = new Set(
-              forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
-            )
-          }
-          continue
-        }
-
-        if (hasDuplicateCandidate(parsed.data, dedupeCandidates)) {
-          dedupeMs = nowMs() - dedupeStart
-          console.error('Draft recipe duplicate detected', {
-            attempt,
-            modelMs,
-            parseMs,
-            validateMs,
-            dedupeMs,
-          })
-          if (duplicateRetryCount < 1) {
-            duplicateRetryCount += 1
-            forbiddenNames.push(parsed.data.recipe.titleEn)
-            forbiddenNormalized = new Set(
-              forbiddenNames.map((name) => normalizeTitle(name)).filter(Boolean)
-            )
-          }
-          continue
-        }
-        dedupeMs = nowMs() - dedupeStart
+        break
       }
 
-      payload = parsed.data
-      const attemptMs = nowMs() - attemptStart
-      console.info('[draft-recipe] attempt stats', {
-        attempt,
-        modelMs,
-        parseMs,
-        validateMs,
-        dedupeMs,
-        totalMs: attemptMs,
-      })
-      break
+      if (payload) break
     }
 
     if (!payload) {
+      console.warn('[draft-recipe] all attempts failed', { attemptSummaries })
       return null
     }
     const descriptionEnWithSuffix = payload.recipe.descriptionEn.endsWith(
@@ -877,50 +1561,122 @@ export async function generateDraftRecipe(
     if (params.hints) generationMetadata.hints = params.hints
     if (params.locationHint) generationMetadata.locationHint = params.locationHint
 
-    const created = await prisma.recipe.create({
-      data: {
-        name: payload.recipe.titleEn,
-        nameJa: payload.recipe.titleJa,
-        description: descriptionEnWithSuffix,
-        descriptionJa: descriptionJaWithSuffix,
-        imageUrl: null,
-        baseServings: 1,
-        spiceLevel: 0,
-        region: payload.recipe.region,
-        instructions: instructionsEn,
-        instructionsJa,
-        status: CONTENT_STATUS_DRAFT,
-        generationMetadata,
-        imagePrompt: payload.imagePrompt,
-        generationIngredientId: primaryIngredient.id,
-        generationRequestId: generationRequest.id,
-        recipeIngredients: {
-          create: Array.from(recipeIngredientMap.entries()).map(
-            ([ingredientId, info]) => ({
-              ingredient: { connect: { id: ingredientId } },
-              amount: info.amount,
-              unit: info.unit,
-              note: info.note,
-            })
-          ),
+    const fallbackTitle = `t_tmp_${randomUUID().slice(0, 8)}`
+    let normalizedTitle = normalizeTitleSafe(
+      payload.recipe.titleEn,
+      fallbackTitle
+    )
+    let created: RecipeWithIngredients
+    try {
+      created = (await prisma.recipe.create({
+        data: {
+          name: payload.recipe.titleEn,
+          nameJa: payload.recipe.titleJa,
+          description: descriptionEnWithSuffix,
+          descriptionJa: descriptionJaWithSuffix,
+          imageUrl: null,
+          baseServings: 1,
+          spiceLevel: 0,
+          region: payload.recipe.region,
+          instructions: instructionsEn,
+          instructionsJa,
+          normalizedTitle,
+          status: CONTENT_STATUS_DRAFT,
+          generationMetadata,
+          imagePrompt: payload.imagePrompt,
+          generationIngredientId: primaryIngredient.id,
+          generationRequestId: generationRequest.id,
+          recipeIngredients: {
+            create: Array.from(recipeIngredientMap.entries()).map(
+              ([ingredientId, info]) => ({
+                ingredient: { connect: { id: ingredientId } },
+                amount: info.amount,
+                unit: info.unit,
+                note: info.note,
+              })
+            ),
+          },
         },
-      },
-      include: {
-        recipeIngredients: {
-          include: {
-            ingredient: {
-              select: {
-                id: true,
-                name: true,
-                nameJa: true,
-                aliases: true,
-                imageUrl: true,
+        include: {
+          recipeIngredients: {
+            include: {
+              ingredient: {
+                select: {
+                  id: true,
+                  name: true,
+                  nameJa: true,
+                  aliases: true,
+                  imageUrl: true,
+                  imageStatus: true,
+                  imageError: true,
+                  imageGeneratedAt: true,
+                },
               },
             },
           },
         },
-      },
-    }) as unknown as RecipeWithIngredients
+      })) as unknown as RecipeWithIngredients
+      if (normalizedTitle === fallbackTitle) {
+        const stableTitle = `t_${String(created.id).padStart(8, '0').slice(0, 8)}`
+        created = (await prisma.recipe.update({
+          where: { id: created.id },
+          data: { normalizedTitle: stableTitle },
+          include: {
+            recipeIngredients: {
+              include: {
+                ingredient: {
+                  select: {
+                    id: true,
+                    name: true,
+                    nameJa: true,
+                    aliases: true,
+                    imageUrl: true,
+                    imageStatus: true,
+                    imageError: true,
+                    imageGeneratedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        })) as unknown as RecipeWithIngredients
+        normalizedTitle = stableTitle
+      }
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await prisma.recipe.findFirst({
+          where: {
+            generationIngredientId: primaryIngredient.id,
+            normalizedTitle,
+          },
+          include: {
+            recipeIngredients: {
+              include: {
+                ingredient: {
+                  select: {
+                    id: true,
+                    name: true,
+                    nameJa: true,
+                    aliases: true,
+                    imageUrl: true,
+                    imageStatus: true,
+                    imageError: true,
+                    imageGeneratedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+        if (existing) {
+          return existing as unknown as RecipeWithIngredients
+        }
+      }
+      throw error
+    }
 
     return created
   } catch (error) {
