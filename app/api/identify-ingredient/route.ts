@@ -115,35 +115,40 @@ function expandTermVariants(value: string): string[] {
   return Array.from(variants).filter(Boolean)
 }
 
-function buildCandidateSet(payload: GeminiIngredientResponse) {
-  const candidates = new Set<string>()
+function buildCandidateSets(payload: GeminiIngredientResponse) {
+  const matchCandidates = new Set<string>()
+  const persistAliases = new Set<string>()
   const push = (value?: string) => {
     if (!value) return
-    expandTermVariants(value).forEach((variant) => candidates.add(variant))
+    const trimmed = value.trim()
+    if (!trimmed) return
+    persistAliases.add(trimmed)
+    expandTermVariants(trimmed).forEach((variant) => matchCandidates.add(variant))
   }
 
   push(payload.ingredientName)
   push(payload.ingredientNameJa)
   payload.alternatives?.forEach((alt) => push(alt))
 
-  return candidates
+  return { matchCandidates, persistAliases }
 }
 
 async function findIngredientAndRecipes(
-  candidates: Set<string>
+  matchCandidates: Set<string>,
+  persistAliases: Set<string>
 ): Promise<{ ingredient: Ingredient | null; recipes: RecipeWithIngredients[] }> {
-  if (candidates.size === 0) {
+  if (matchCandidates.size === 0) {
     return { ingredient: null, recipes: [] }
   }
 
-  const labels = Array.from(candidates)
+  const labels = Array.from(matchCandidates)
   const matched = await resolveIngredientByLabels(labels)
 
   if (!matched) {
     return { ingredient: null, recipes: [] }
   }
 
-  await updateIngredientAliases(matched, Array.from(candidates))
+  await updateIngredientAliases(matched, Array.from(persistAliases))
 
   const recipes = await prisma.recipe.findMany({
     where: {
@@ -207,7 +212,7 @@ async function createIngredientFromCandidates(
 
 async function updateIngredientAliases(
   ingredient: Ingredient,
-  candidates: string[]
+  persistAliases: string[]
 ) {
   const existing = new Map<string, string>()
   const seedValues = [
@@ -225,7 +230,7 @@ async function updateIngredientAliases(
   })
 
   const additions: string[] = []
-  candidates.forEach((value) => {
+  persistAliases.forEach((value) => {
     if (!value) return
     const trimmed = value.trim()
     if (!trimmed) return
@@ -557,9 +562,13 @@ CRITICAL:
       description: localizedDescription ?? repairedIngredientData.description,
     }
 
-    const candidates = buildCandidateSet(normalizedGeminiData)
+    const { matchCandidates, persistAliases } =
+      buildCandidateSets(normalizedGeminiData)
     const matchStart = Date.now()
-    const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
+    const { ingredient, recipes } = await findIngredientAndRecipes(
+      matchCandidates,
+      persistAliases
+    )
     const matchMs = Date.now() - matchStart
     console.info('[identify-ingredient] match lookup', {
       foundIngredient: !!ingredient,
@@ -618,7 +627,11 @@ CRITICAL:
         generationRequestId: null,
       },
     })
-      generationBaseCount = requestCount > 0 ? requestCount : legacyCount
+      generationBaseCount = Math.max(
+        collected.length,
+        requestCount,
+        legacyCount
+      )
       console.info('[identify-ingredient] generation request lookup', {
         requestId: request.id,
         requestCount,
@@ -638,6 +651,7 @@ CRITICAL:
 
     const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
     const generationPending = generateCount > 0
+    // Manual check: identify "red onion" should not persist "red"/"onion" aliases; seed ingredient with >=4 recipes should skip after() generation.
     if (generationPending && resolvedIngredient) {
       after(async () => {
         const generateStart = Date.now()
