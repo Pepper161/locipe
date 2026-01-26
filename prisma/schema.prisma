@@ -5,6 +5,12 @@ generator client {
   binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
+generator erd {
+  provider = "prisma-erd-generator"
+  output   = "../docs/diagrams/erd.svg"
+}
+
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -28,9 +34,7 @@ model Recipe {
   name           String         // レシピ名（例: "Okra Sambal"）
   description    String?        // ひとこと説明
   imageUrl       String?        // 完成写真の URL（Supabase Storage 等）
-  nameEn         String         @default("")
   nameJa         String         @default("")
-  descriptionEn  String?
   descriptionJa  String?
 
   // 基準となる人数（1人前であれば 1）
@@ -44,8 +48,8 @@ model Recipe {
 
   // 作り方の手順。Markdown でもプレーンテキストでも可
   instructions   String
-  instructionsEn String         @default("")
   instructionsJa String         @default("")
+  normalizedTitle String        @default("")
 
   status             ContentStatus @default(OFFICIAL)
   generationMetadata Json?
@@ -55,6 +59,8 @@ model Recipe {
   imageGeneratedAt   DateTime?
   generationIngredientId Int?
   generationIngredient   Ingredient? @relation("GenerationIngredient", fields: [generationIngredientId], references: [id])
+  generationRequestId Int?
+  generationRequest   GenerationRequest? @relation(fields: [generationRequestId], references: [id], onDelete: Restrict)
 
   // レシピに紐づく「レシピ中の材料」
   recipeIngredients RecipeIngredient[]
@@ -63,6 +69,10 @@ model Recipe {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([generationRequestId])
+  @@index([generationIngredientId])
+  @@unique([generationIngredientId, normalizedTitle])
 }
 
 /// 材料（食材）
@@ -72,7 +82,6 @@ model Ingredient {
 
   // 代表名（例: "okra"）
   name    String
-  nameEn  String   @default("")
   nameJa  String   @default("")
 
   // 別名やローカル名を配列で保持（例: ["lady's finger", "レディフィンガー"]）
@@ -80,10 +89,15 @@ model Ingredient {
 
   // 材料の代表画像（一覧や詳細で表示する用）
   imageUrl String? // 例: Supabase Storage に保存した URL
+  imagePrompt   String?
+  imageStatus   ImageStatus @default(NONE)
+  imageError    String?
+  imageGeneratedAt DateTime?
 
   status ContentStatus @default(OFFICIAL)
 
   generationRecipes Recipe[] @relation("GenerationIngredient")
+  generationRequests GenerationRequestIngredient[]
 
   // レシピとの多対多
   recipeIngredients RecipeIngredient[]
@@ -111,11 +125,12 @@ model RecipeIngredient {
   // 補足（例: "thinly sliced", "optional" など）
   note   String?
 
-  recipe     Recipe     @relation(fields: [recipeId], references: [id])
-  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
 
   // レシピID＋材料IDの複合主キー
   @@id([recipeId, ingredientId])
+  @@index([ingredientId])
 }
 
 /// レシピに対するレビュー/コメント
@@ -126,10 +141,40 @@ model Review {
   body     String
   rating   Int?   // 星評価（任意、1-5想定）
 
-  recipe Recipe @relation(fields: [recipeId], references: [id])
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([recipeId])
 }
+
+model GenerationRequest {
+  id        Int      @id @default(autoincrement())
+  inputHash String   @unique
+  locale    String   @default("en")
+  region    String?
+  params    Json?
+
+  recipes   Recipe[]
+  ingredients GenerationRequestIngredient[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([locale])
+}
+
+model GenerationRequestIngredient {
+  requestId    Int
+  ingredientId Int
+
+  request    GenerationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  ingredient Ingredient        @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, ingredientId])
+  @@index([ingredientId])
+}
+
+

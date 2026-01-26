@@ -17,15 +17,13 @@ function findJapaneseAlias(aliases?: string[] | null) {
 export function localizeIngredientName(
   ingredient: {
     name: string
-    nameEn?: string | null
     nameJa?: string | null
     aliases?: string[] | null
   },
   locale: SupportedLocale
 ) {
-  const nameEn = ingredient.nameEn || ingredient.name
-  const nameJa =
-    ingredient.nameJa || findJapaneseAlias(ingredient.aliases) || ''
+  const nameEn = ingredient.name
+  const nameJa = ingredient.nameJa || findJapaneseAlias(ingredient.aliases) || ''
   if (locale === 'ja') {
     return nameJa || nameEn || ingredient.name
   }
@@ -47,11 +45,8 @@ export function localizeRecipe(
     name,
     description,
     instructions,
-    nameEn,
     nameJa,
-    descriptionEn,
     descriptionJa,
-    instructionsEn,
     instructionsJa,
     status = 'OFFICIAL' as ContentStatus,
     generationMetadata = null,
@@ -64,13 +59,13 @@ export function localizeRecipe(
   } = recipe
 
   const isJa = locale === 'ja'
-  const localizedName = isJa ? nameJa || name : nameEn || name
+  const localizedName = isJa ? nameJa || name : name
   const localizedDescription = isJa
     ? descriptionJa ?? description
-    : descriptionEn ?? description
+    : description
   const localizedInstructions = isJa
     ? instructionsJa || instructions
-    : instructionsEn || instructions
+    : instructions
 
   const localizedIngredients = recipeIngredients?.map((item) => {
     const note = item.note

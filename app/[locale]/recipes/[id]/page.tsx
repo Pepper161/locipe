@@ -52,9 +52,12 @@ export default function RecipeDetailPage() {
     longitude: number
   } | null>(null)
   const [selectedIngredient, setSelectedIngredient] = useState<{
+    id: number
     name: string
     aliases: string[]
     imageUrl?: string | null
+    imageStatus?: string | null
+    imageError?: string | null
   } | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
@@ -479,9 +482,12 @@ export default function RecipeDetailPage() {
                       type="button"
                       onClick={() => {
                         setSelectedIngredient({
+                          id: item.ingredient.id,
                           name: item.ingredient.name,
                           aliases: item.ingredient.aliases,
                           imageUrl: item.ingredient.imageUrl,
+                          imageStatus: item.ingredient.imageStatus,
+                          imageError: item.ingredient.imageError,
                         })
                         setIsDialogOpen(true)
                       }}

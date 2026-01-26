@@ -21,6 +21,8 @@ export function GenerateMoreRecipesButton({
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
 
+  type GeneratePayload = { error?: { message?: string; requestId?: string } } | null
+
   const handleClick = async () => {
     if (!ingredientName) {
       toast.error(t('generateMoreMissing'))
@@ -32,10 +34,24 @@ export function GenerateMoreRecipesButton({
       const response = await fetch('/api/recipes/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredientName, hints, excludeRecipeIds }),
+        body: JSON.stringify({
+          ingredientName,
+          hints,
+          excludeRecipeIds,
+          allowOverLimit: true,
+        }),
       })
+      let payload: GeneratePayload = null
+      try {
+        payload = (await response.json()) as GeneratePayload
+      } catch {
+        payload = null
+      }
       if (!response.ok) {
-        throw new Error('generate failed')
+        const message = payload?.error?.message ?? t('generateMoreError')
+        const requestId = payload?.error?.requestId
+        toast.error(requestId ? `${message} (ID: ${requestId})` : message)
+        return
       }
       toast.success(t('generateMoreSuccess'))
       router.refresh()

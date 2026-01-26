@@ -28,6 +28,11 @@ export default function Home() {
   const [isResolvingLocationLabel, setIsResolvingLocationLabel] = useState(false)
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const currentProgressRef = useRef(0)
+  const [apiError, setApiError] = useState<{
+    message: string
+    requestId?: string
+    status?: number
+  } | null>(null)
 
   // Dynamic progress animation
   useEffect(() => {
@@ -135,8 +140,14 @@ export default function Home() {
         ingredientName?: string
         gemini?: IdentifyGemini
         recipes?: unknown[]
+        ingredientId?: number
+        generationPending?: boolean
       }
-      let data: IdentifyResponse | null = null
+      type ApiErrorPayload = {
+        ok?: boolean
+        error?: { message?: string; requestId?: string }
+      }
+      let data: (IdentifyResponse & ApiErrorPayload) | null = null
       try {
         data = (await response.json()) as IdentifyResponse
       } catch {
@@ -144,8 +155,16 @@ export default function Home() {
       }
 
       if (!response.ok && !(Array.isArray(data?.recipes) && data.recipes.length > 0)) {
-        throw new Error(tHome('toasts.identifyFailed'))
+        const message =
+          data?.error?.message ?? tHome('toasts.identifyFailed')
+        const requestId = data?.error?.requestId
+        setApiError({ message, requestId, status: response.status })
+        toast.error(
+          requestId ? `${message} (ID: ${requestId})` : message
+        )
+        return
       }
+      setApiError(null)
 
       setTargetProgress(70)
       await waitForProgress(70)
@@ -214,6 +233,12 @@ export default function Home() {
       if (typeof geminiConfidence === 'number') {
         searchParams.set('confidence', geminiConfidence.toString())
       }
+      if (typeof data?.ingredientId === 'number') {
+        searchParams.set('ingredientId', data.ingredientId.toString())
+      }
+      if (typeof data?.generationPending === 'boolean') {
+        searchParams.set('generationPending', data.generationPending ? '1' : '0')
+      }
       if (hints) {
         searchParams.set('hints', hints)
       }
@@ -236,7 +261,9 @@ export default function Home() {
       router.push(targetPath)
     } catch (error) {
       console.error('Error:', error)
-      toast.error(tHome('toasts.genericError'))
+      const message = tHome('toasts.genericError')
+      setApiError({ message })
+      toast.error(message)
     } finally {
       setIsLoading(false)
       setUploadProgress(0)
@@ -370,6 +397,17 @@ export default function Home() {
           </div>
 
           <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+          {apiError && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <p className="font-semibold">{apiError.message}</p>
+              {typeof apiError.status === 'number' && (
+                <p>HTTP {apiError.status}</p>
+              )}
+              {apiError.requestId && (
+                <p>Request ID: {apiError.requestId}</p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2 text-center">
             <Button

@@ -1,22 +1,62 @@
-﻿import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import type { Ingredient } from '@prisma/client'
+import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { localizeRecipes } from '@/lib/recipes'
+import {
+  invalidateIngredientCache,
+  normalizeIngredientLabel,
+  resolveIngredientByLabels,
+} from '@/lib/ingredients'
 import { resolveRequestLocale } from '@/lib/request-locale'
 import type { GeminiIngredientResponse, RecipeWithIngredients } from '@/lib/types'
 import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
+import {
+  countRecipesByGenerationRequest,
+  findOrCreateGenerationRequest,
+} from '@/lib/generation-request'
 
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const MAX_RECIPES = 4
-const MAX_DRAFT_GENERATION = 2
+const MAX_DRAFT_GENERATION = 1
 const MAX_EXISTING_RECIPES = 12
+const PROMPT_VERSION = 'v1'
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 const MOJIBAKE_PATTERN = /[Ããâåæéèêëíìîïñóòôöúùûüýÿ]/
+
+type ApiErrorCode =
+  | 'BAD_REQUEST'
+  | 'AI_FAILED'
+  | 'INGREDIENT_NOT_FOUND'
+  | 'INTERNAL'
+
+function buildErrorPayload(
+  code: ApiErrorCode,
+  message: string,
+  details?: Record<string, unknown>
+) {
+  const requestId = randomUUID()
+  console.error('[identify-ingredient] error', {
+    requestId,
+    code,
+    message,
+    details,
+  })
+  return {
+    ok: false,
+    error: {
+      code,
+      message,
+      details,
+      requestId,
+    },
+  }
+}
 
 function repairMojibake(value?: string | null): string | undefined {
   if (!value) return undefined
@@ -75,42 +115,68 @@ function expandTermVariants(value: string): string[] {
   return Array.from(variants).filter(Boolean)
 }
 
-function buildCandidateSet(payload: GeminiIngredientResponse) {
-  const candidates = new Set<string>()
-  const push = (value?: string) => {
-    if (!value) return
-    expandTermVariants(value).forEach((variant) => candidates.add(variant))
-  }
+type PersistAliasPhrase = string & { readonly __brand: 'PersistAliasPhrase' }
+type PersistAliasPhrases = PersistAliasPhrase[]
 
-  push(payload.ingredientName)
-  push(payload.ingredientNameJa)
-  payload.alternatives?.forEach((alt) => push(alt))
+// Manual check (API-first, no tools required):
+// - POST /api/identify-ingredient with `hints="red onion"` (image: red onion).
+//   - Observe response: `ingredientId` is stable across 2 calls, `ingredient` is not null.
+//   - Observe response: `generationPending` is false when enough recipes exist.
+//   - Observe logs: "[identify-ingredient] match lookup", "[identify-ingredient] draft need" (need/baseCount).
+// - POST /api/identify-ingredient with `hints="lady's finger"` (image: okra).
+//   - Observe response: ingredient matches okra (name/ID), and second call should match without drift.
+// Observability points (pass criteria):
+// - Response: `ingredientId`, `ingredient.name`, `generationPending`.
+// - Logs: "[identify-ingredient] match lookup", "[identify-ingredient] draft need",
+//   and (if generation runs) "[identify-ingredient] draft generated (after)".
+// Optional: DB inspection (Prisma Studio) can confirm aliases, but is not required.
+// curl examples (replace BASE_URL and image paths):
+// - red onion: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/red-onion.jpg" -F "hints=red onion"
+// - lady's finger: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/okra.jpg" -F "hints=lady's finger"
+// - seed>=4: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/known-ingredient.jpg" -F "hints=known ingredient"
+function collectAliasPhrases(payload: GeminiIngredientResponse): PersistAliasPhrases {
+  return [
+    payload.ingredientName,
+    payload.ingredientNameJa,
+    ...(payload.alternatives ?? []),
+  ]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.trim())
+    .filter((value): value is string => Boolean(value))
+    // Persist phrases only (no token splits); empty strings already removed above.
+    .map((value) => value as PersistAliasPhrase)
+}
 
-  return candidates
+function buildCandidateSets(payload: GeminiIngredientResponse) {
+  const matchCandidates = new Set<string>()
+  const persistAliasPhrases = new Set<PersistAliasPhrase>()
+  const aliasPhrasesOnly = collectAliasPhrases(payload)
+
+  aliasPhrasesOnly.forEach((value) => {
+    persistAliasPhrases.add(value)
+    expandTermVariants(value).forEach((variant) => matchCandidates.add(variant))
+  })
+
+  return { matchCandidates, persistAliasPhrases }
 }
 
 async function findIngredientAndRecipes(
-  candidates: Set<string>
+  matchCandidates: Set<string>,
+  persistAliasPhrases: Set<PersistAliasPhrase>
 ): Promise<{ ingredient: Ingredient | null; recipes: RecipeWithIngredients[] }> {
-  if (candidates.size === 0) {
+  if (matchCandidates.size === 0) {
     return { ingredient: null, recipes: [] }
   }
 
-  const ingredients = await prisma.ingredient.findMany()
-  const matched = ingredients.find((item: Ingredient) => {
-    const names = [item.name, item.nameEn, item.nameJa].filter(Boolean)
-    const hasNameMatch = names.some((name) =>
-      candidates.has(name.trim().toLowerCase())
-    )
-    if (hasNameMatch) return true
-    return item.aliases.some((alias: string) =>
-      candidates.has(alias.trim().toLowerCase())
-    )
-  })
+  const labels = Array.from(matchCandidates)
+  const matched = await resolveIngredientByLabels(labels)
 
   if (!matched) {
     return { ingredient: null, recipes: [] }
   }
+
+  // Persist phrase-level aliases only; never pass tokenized candidates here.
+  await updateIngredientAliases(matched, Array.from(persistAliasPhrases))
 
   const recipes = await prisma.recipe.findMany({
     where: {
@@ -127,10 +193,12 @@ async function findIngredientAndRecipes(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
               },
             },
         },
@@ -140,6 +208,68 @@ async function findIngredientAndRecipes(
   })
 
   return { ingredient: matched, recipes }
+}
+
+async function createIngredientFromCandidates(
+  geminiData: GeminiIngredientResponse
+) {
+  const primaryName = (geminiData.ingredientName || '').trim()
+  if (!primaryName) {
+    throw new Error('Ingredient name missing from Gemini response')
+  }
+  const nameJa = geminiData.ingredientNameJa?.trim() || ''
+  const aliases = collectAliasPhrases(geminiData)
+
+  const created = await prisma.ingredient.create({
+    data: {
+      name: primaryName.toLowerCase(),
+      nameJa,
+      aliases,
+      status: CONTENT_STATUS_DRAFT,
+    },
+  })
+  invalidateIngredientCache()
+  return created
+}
+
+async function updateIngredientAliases(
+  ingredient: Ingredient,
+  aliasPhrasesOnly: PersistAliasPhrases
+) {
+  const existing = new Map<string, string>()
+  const seedValues = [
+    ingredient.name,
+    ingredient.nameJa ?? '',
+    ...(ingredient.aliases ?? []),
+  ].filter(Boolean)
+
+  seedValues.forEach((value) => {
+    const normalized = normalizeIngredientLabel(value)
+    if (!normalized) return
+    if (!existing.has(normalized)) {
+      existing.set(normalized, value.trim())
+    }
+  })
+
+  const additions: string[] = []
+  aliasPhrasesOnly.forEach((value) => {
+    if (!value) return
+    const trimmed = value.trim()
+    if (!trimmed) return
+    const normalized = normalizeIngredientLabel(trimmed)
+    if (!normalized || existing.has(normalized)) return
+    existing.set(normalized, trimmed)
+    additions.push(trimmed)
+  })
+
+  if (additions.length === 0) return
+
+  const nextAliases = Array.from(existing.values()).filter(Boolean)
+  await prisma.ingredient.update({
+    where: { id: ingredient.id },
+    data: { aliases: nextAliases },
+  })
+  invalidateIngredientCache()
 }
 
 async function fetchRecipesByIngredientId(
@@ -167,10 +297,12 @@ async function fetchRecipesByIngredientId(
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
               },
             },
         },
@@ -228,10 +360,12 @@ async function fetchFallbackRecipes(limit: number, excludeIds: number[]) {
               select: {
                 id: true,
                 name: true,
-                nameEn: true,
                 nameJa: true,
                 aliases: true,
                 imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
               },
             },
         },
@@ -259,8 +393,10 @@ function resolveDraftPrimaryIngredient(
 async function generateDraftRecipes({
   count,
   ingredientName,
+  ingredientId,
   hints,
   locationHint,
+  locale,
   apiKey,
   model,
   skipCache,
@@ -268,8 +404,10 @@ async function generateDraftRecipes({
 }: {
   count: number
   ingredientName: string
+  ingredientId?: number | null
   hints: string | null
   locationHint: string
+  locale: 'en' | 'ja'
   apiKey: string
   model: string
   skipCache?: boolean
@@ -280,8 +418,11 @@ async function generateDraftRecipes({
   for (let i = 0; i < count; i += 1) {
     const draft = await generateDraftRecipe({
       ingredientName,
+      ingredientIds: ingredientId ? [ingredientId] : undefined,
       hints,
       locationHint,
+      locale,
+      promptVersion: PROMPT_VERSION,
       apiKey,
       model,
       skipCache,
@@ -300,13 +441,22 @@ export async function POST(request: NextRequest) {
   try {
     const locale = await resolveRequestLocale(request)
     const isJapaneseLocale = locale === 'ja'
-    const buildFallbackResponse = async (errorMessage: string, status = 500) => {
+    const buildFallbackResponse = async (
+      code: ApiErrorCode,
+      errorMessage: string,
+      status = 500,
+      details?: Record<string, unknown>
+    ) => {
       const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
       const localizedFallback = localizeRecipes(fallbackRecipes, locale)
+      const errorPayload = buildErrorPayload(code, errorMessage, details)
       return NextResponse.json({
-        error: errorMessage,
+        ...errorPayload,
+        errorMessage,
         ingredientName: null,
         ingredient: null,
+        ingredientId: null,
+        generationPending: false,
         gemini: null,
         recipes: localizedFallback,
       }, { status })
@@ -314,6 +464,7 @@ export async function POST(request: NextRequest) {
 
     if (!apiKey) {
       return buildFallbackResponse(
+        'AI_FAILED',
         'Gemini APIキーが設定されていません。',
         500
       )
@@ -327,6 +478,7 @@ export async function POST(request: NextRequest) {
 
     if (!image) {
       return buildFallbackResponse(
+        'BAD_REQUEST',
         '画像が送信されていません。',
         400
       )
@@ -401,8 +553,10 @@ CRITICAL:
     } catch (parseError) {
       console.error('Gemini response parse error:', parseError, text)
       return buildFallbackResponse(
+        'AI_FAILED',
         'AIレスポンスの解析に失敗しました。もう一度お試しください。',
-        502
+        502,
+        { parseError: String(parseError) }
       )
     }
 
@@ -430,17 +584,26 @@ CRITICAL:
       description: localizedDescription ?? repairedIngredientData.description,
     }
 
-    const candidates = buildCandidateSet(normalizedGeminiData)
+    const { matchCandidates, persistAliasPhrases } =
+      buildCandidateSets(normalizedGeminiData)
     const matchStart = Date.now()
-    const { ingredient, recipes } = await findIngredientAndRecipes(candidates)
+    const { ingredient, recipes } = await findIngredientAndRecipes(
+      matchCandidates,
+      persistAliasPhrases
+    )
     const matchMs = Date.now() - matchStart
     console.info('[identify-ingredient] match lookup', {
       foundIngredient: !!ingredient,
       recipes: recipes.length,
       ms: matchMs,
     })
+    const resolvedIngredient =
+      ingredient ?? (await createIngredientFromCandidates(normalizedGeminiData))
     const { official, drafts: existingDrafts } = splitRecipesByStatus(recipes)
     let collected = dedupeRecipes([...official, ...existingDrafts])
+    if (!ingredient) {
+      collected = []
+    }
 
     if (ingredient) {
       const existingStart = Date.now()
@@ -448,7 +611,7 @@ CRITICAL:
         .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
         .filter((value): value is number => value !== null)
       const moreRecipes = await fetchRecipesByIngredientId(
-        ingredient.id,
+        resolvedIngredient.id,
         excludeIds
       )
       const existingMs = Date.now() - existingStart
@@ -456,44 +619,84 @@ CRITICAL:
         collected = dedupeRecipes([...collected, ...moreRecipes])
       }
       console.info('[identify-ingredient] existing recipes lookup', {
-        ingredientId: ingredient.id,
+        ingredientId: resolvedIngredient.id,
         fetched: moreRecipes.length,
         ms: existingMs,
       })
     }
 
-    const need = Math.max(0, MAX_RECIPES - collected.length)
+    let generationBaseCount = collected.length
+    let generationRequestId: number | null = null
+    if (resolvedIngredient) {
+      const requestStart = Date.now()
+      const request = await findOrCreateGenerationRequest({
+        ingredientIds: [resolvedIngredient.id],
+        locale,
+        region: null,
+        promptVersion: PROMPT_VERSION,
+        params: {
+          ingredientName: normalizedGeminiData.ingredientName,
+          hints: hints ?? null,
+          locationHint,
+          promptVersion: PROMPT_VERSION,
+        },
+      })
+      generationRequestId = request.id
+      const requestCount = await countRecipesByGenerationRequest(request.id)
+      const legacyCount = await prisma.recipe.count({
+        where: {
+          generationIngredientId: resolvedIngredient.id,
+          generationRequestId: null,
+        },
+      })
+      generationBaseCount = Math.max(collected.length, requestCount, legacyCount)
+      console.info('[identify-ingredient] generation request lookup', {
+        requestId: request.id,
+        requestCount,
+        legacyCount,
+        baseCount: generationBaseCount,
+        ms: Date.now() - requestStart,
+      })
+    }
+
+    // If we already have enough recipes, do not trigger generation.
+    const need = Math.max(0, MAX_RECIPES - generationBaseCount)
     console.info('[identify-ingredient] draft need', {
       need,
+      baseCount: generationBaseCount,
       collected: collected.length,
+      generationRequestId,
     })
 
     const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
-    const generateStart = Date.now()
-    const generatedDrafts =
-      generateCount > 0
-        ? await generateDraftRecipes({
+    const generationPending = generateCount > 0
+    // Manual check: use API-first steps above for alias and generation validation.
+    if (generationPending && resolvedIngredient) {
+      after(async () => {
+        const generateStart = Date.now()
+        try {
+          const generatedDrafts = await generateDraftRecipes({
             count: generateCount,
             ingredientName: normalizedGeminiData.ingredientName,
+            ingredientId: resolvedIngredient.id,
             hints,
             locationHint,
+            locale,
             apiKey,
             model: geminiModel,
             skipCache: true,
             dedupeRecipes: collected,
           })
-        : []
-    const generateMs = Date.now() - generateStart
-
-    if (generatedDrafts.length > 0) {
-      collected = dedupeRecipes([...collected, ...generatedDrafts])
+          console.info('[identify-ingredient] draft generated (after)', {
+            requested: generateCount,
+            generated: generatedDrafts.length,
+            ms: Date.now() - generateStart,
+          })
+        } catch (error) {
+          console.error('[identify-ingredient] draft generation failed (after)', error)
+        }
+      })
     }
-
-    console.info('[identify-ingredient] draft generated', {
-      requested: generateCount,
-      generated: generatedDrafts.length,
-      ms: generateMs,
-    })
 
     let recipesForResponse = collected
     if (recipesForResponse.length < MAX_RECIPES) {
@@ -512,19 +715,22 @@ CRITICAL:
 
     recipesForResponse = recipesForResponse.slice(0, MAX_RECIPES)
 
-    const resolvedIngredient =
-      ingredient ??
+    const finalIngredient =
+      resolvedIngredient ??
       resolveDraftPrimaryIngredient(
-        generatedDrafts[0] ?? null,
+        null,
         normalizedGeminiData.ingredientName
       )
 
     const localizedRecipes = localizeRecipes(recipesForResponse, locale)
 
     return NextResponse.json({
+      ok: true,
       ingredientName:
-        resolvedIngredient?.name ?? normalizedGeminiData.ingredientName,
-      ingredient: resolvedIngredient,
+        finalIngredient?.name ?? normalizedGeminiData.ingredientName,
+      ingredient: finalIngredient,
+      ingredientId: finalIngredient?.id ?? null,
+      generationPending,
       gemini: normalizedGeminiData,
       recipes: localizedRecipes,
     })
@@ -533,10 +739,16 @@ CRITICAL:
     const locale = await resolveRequestLocale(request)
     const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
     const localizedFallback = localizeRecipes(fallbackRecipes, locale)
+    const errorPayload = buildErrorPayload(
+      'INTERNAL',
+      '食材の特定に失敗しました。もう一度お試しください。'
+    )
     return NextResponse.json({
-      error: '食材の特定に失敗しました。もう一度お試しください。',
+      ...errorPayload,
       ingredientName: null,
       ingredient: null,
+      ingredientId: null,
+      generationPending: false,
       gemini: null,
       recipes: localizedFallback,
     }, { status: 500 })
@@ -545,5 +757,6 @@ CRITICAL:
     console.info('[identify-ingredient] request finished', { ms: requestMs })
   }
 }
+
 
 

@@ -1,12 +1,11 @@
 import { Suspense } from 'react'
 import Image from 'next/image'
 import { getTranslations } from 'next-intl/server'
-import { Loader2 } from 'lucide-react'
 import { Toaster } from 'react-hot-toast'
 import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
-import { GenerateMoreRecipesButton } from '@/components/generate-more-recipes-button'
+import { ResultsRecipesClient } from '@/components/results-recipes-client'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { ensureLocale } from '@/lib/request-locale'
 
@@ -16,6 +15,8 @@ type ResultsPageProps = {
   params: { locale: string } | Promise<{ locale: string }>
   searchParams?: SearchParamsInit | Promise<SearchParamsInit>
 }
+
+const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 
 function parseSearchParam(value?: string | string[]): string[] {
   if (!value) {
@@ -54,18 +55,6 @@ function collectQueryTerms(params?: SearchParamsInit): string[] {
   return Array.from(terms)
 }
 
-function renderSpiceIcons(level: number) {
-  if (!Number.isFinite(level) || level <= 0) {
-    return '🌿'
-  }
-  const capped = Math.min(level, 5)
-  return '🌶'.repeat(capped)
-}
-
-function isRemoteImage(url?: string | null) {
-  return !!url && /^https?:\/\//i.test(url)
-}
-
 export default async function ResultsPage({
   params,
   searchParams,
@@ -97,6 +86,12 @@ export default async function ResultsPage({
   const descriptionParam = getFirstParam(resolvedParams?.description)
   const descriptionJaParam = getFirstParam(resolvedParams?.descriptionJa)
   const descriptionEnParam = getFirstParam(resolvedParams?.descriptionEn)
+  const generationPendingParam = getFirstParam(resolvedParams?.generationPending)
+  const ingredientIdParam = Number(getFirstParam(resolvedParams?.ingredientId))
+  const generationPending = generationPendingParam === '1'
+  const ingredientId = Number.isFinite(ingredientIdParam)
+    ? ingredientIdParam
+    : undefined
   const detectionDescription =
     locale === 'ja'
       ? descriptionJaParam ?? descriptionParam ?? descriptionEnParam
@@ -118,8 +113,15 @@ export default async function ResultsPage({
         candidate.toLowerCase() !== primaryEnglish.toLowerCase())
   )
   const ingredientRecord = ingredients[0]
+  const firstNonJapaneseAlias = ingredientRecord?.aliases?.find(
+    (alias) => !JAPANESE_CHAR_PATTERN.test(alias)
+  )
   const ingredientNameEn =
-    ingredientRecord?.nameEn ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
+    primaryEnglish ??
+    firstNonJapaneseAlias ??
+    ingredientRecord?.name ??
+    candidateTerms[0] ??
+    fallbackIngredient
   const ingredientNameJa =
     ingredientRecord?.nameJa ?? ingredientRecord?.name ?? candidateTerms[0] ?? fallbackIngredient
   const baseIngredientName =
@@ -277,87 +279,15 @@ export default async function ResultsPage({
           </section>
         )}
 
-        {recipes.length === 0 ? (
-          <div className="py-12 text-center">
-            <p className="text-lg" style={{ color: '#666' }}>
-              {t('noRecipes')}
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {recipes.map((recipe) => (
-              <Link key={recipe.id} href={`/recipes/${recipe.id}`} className="group block">
-                <article
-                  className="overflow-hidden rounded-2xl transition-all group-hover:shadow-lg"
-                  style={{ backgroundColor: '#FFF' }}
-                >
-                  <div className="relative h-48 w-full bg-gray-100">
-                    {recipe.imageUrl ? (
-                      <Image
-                        src={recipe.imageUrl}
-                        alt={recipe.name}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                        unoptimized={isRemoteImage(recipe.imageUrl)}
-                      />
-                    ) : recipe.imageStatus === 'PENDING' ? (
-                      <div
-                        className="flex h-full w-full items-center justify-center gap-2 text-sm"
-                        style={{ color: '#999' }}
-                      >
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>画像生成中...</span>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex h-full w-full items-center justify-center text-sm"
-                        style={{ color: '#999' }}
-                      >
-                        {tCommon('imagePlaceholder')}
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2
-                        className="line-clamp-2 text-base font-bold"
-                        style={{ color: '#2C2C2C' }}
-                      >
-                        {recipe.name}
-                      </h2>
-                      <span className="text-sm">
-                        {renderSpiceIcons(recipe.spiceLevel)}
-                      </span>
-                    </div>
-                    {recipe.description && (
-                      <p className="text-sm line-clamp-2" style={{ color: '#666' }}>
-                        {recipe.description}
-                      </p>
-                    )}
-                    <div className="text-xs" style={{ color: '#999' }}>
-                      {recipe.region && (
-                        <span>
-                          {tCommon('regionLabel', { region: recipe.region })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {hasQuery && generateIngredientName && (
-          <div className="flex justify-center">
-            <GenerateMoreRecipesButton
-              ingredientName={generateIngredientName}
-              hints={userHints}
-              excludeRecipeIds={recipes.map((recipe) => recipe.id)}
-            />
-          </div>
-        )}
+        <ResultsRecipesClient
+          initialRecipes={recipes}
+          ingredientId={ingredientId}
+          generationPending={generationPending}
+          locale={locale}
+          hasQuery={hasQuery}
+          generateIngredientName={generateIngredientName}
+          userHints={userHints}
+        />
 
         <div className="flex justify-center pt-4">
           <Button

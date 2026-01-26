@@ -1,16 +1,19 @@
 'use client'
 
 import Image from 'next/image'
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { Copy, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
 type IngredientDetail = {
+  id: number
   name: string
   aliases: string[]
   imageUrl?: string | null
+  imageStatus?: string | null
+  imageError?: string | null
 }
 
 type IngredientDetailDialogProps = {
@@ -24,23 +27,90 @@ export function IngredientDetailDialog({
   open,
   onClose,
 }: IngredientDetailDialogProps) {
-  const t = useTranslations('ingredientDialog')
-  const aliasList = useMemo(
-    () => (ingredient?.aliases ?? []).filter(Boolean),
-    [ingredient?.aliases]
-  )
-
   if (!open || !ingredient) {
     return null
   }
+
+  return (
+    <IngredientDetailDialogBody
+      key={ingredient.id}
+      ingredient={ingredient}
+      onClose={onClose}
+    />
+  )
+}
+
+function IngredientDetailDialogBody({
+  ingredient,
+  onClose,
+}: {
+  ingredient: IngredientDetail
+  onClose: () => void
+}) {
+  const t = useTranslations('ingredientDialog')
+  const [imageUrl, setImageUrl] = useState<string | null>(
+    ingredient.imageUrl ?? null
+  )
+  const [imageStatus, setImageStatus] = useState<string>(
+    ingredient.imageStatus ?? 'NONE'
+  )
+  const [imageError, setImageError] = useState<string | null>(
+    ingredient.imageError ?? null
+  )
+  const aliasList = (ingredient.aliases ?? []).filter(Boolean)
+
+  useEffect(() => {
+    if (!ingredient || imageStatus !== 'PENDING') return
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/ingredients/${ingredient.id}/generate-image`)
+        const payload = await response.json()
+        if (!response.ok) {
+          setImageError(payload?.error?.message ?? t('generateFailed'))
+          setImageStatus('FAILED')
+          return
+        }
+        setImageUrl(payload.imageUrl ?? null)
+        setImageStatus(payload.imageStatus ?? 'NONE')
+        setImageError(payload.imageError ?? null)
+      } catch {
+        setImageError(t('generateFailed'))
+        setImageStatus('FAILED')
+      }
+    }, 3000)
+    return () => clearInterval(interval)
+  }, [ingredient, imageStatus, t])
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(
         [ingredient.name, ...aliasList].join(', ')
       )
-    } catch (error) {
-      console.error('Failed to copy ingredient names', error)
+    } catch {
+      console.error('Failed to copy ingredient names')
+    }
+  }
+
+  const handleGenerateImage = async () => {
+    if (!ingredient) return
+    try {
+      setImageStatus('PENDING')
+      setImageError(null)
+      const response = await fetch(`/api/ingredients/${ingredient.id}/generate-image`, {
+        method: 'POST',
+      })
+      const payload = await response.json()
+      if (!response.ok) {
+        setImageStatus('FAILED')
+        setImageError(payload?.error?.message ?? t('generateFailed'))
+        return
+      }
+      setImageUrl(payload.imageUrl ?? null)
+      setImageStatus(payload.imageStatus ?? 'NONE')
+      setImageError(payload.imageError ?? null)
+    } catch {
+      setImageStatus('FAILED')
+      setImageError(t('generateFailed'))
     }
   }
 
@@ -91,14 +161,21 @@ export function IngredientDetailDialog({
         </div>
 
         <div className="space-y-4 p-5">
-          {ingredient.imageUrl ? (
+          {imageUrl ? (
             <div className="relative w-full h-52 overflow-hidden rounded-xl bg-gray-100">
               <Image
-                src={ingredient.imageUrl}
+                src={imageUrl}
                 alt={t('imageAlt', { name: ingredient.name })}
                 fill
                 className="object-cover"
               />
+            </div>
+          ) : imageStatus === 'PENDING' ? (
+            <div
+              className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
+              style={{ backgroundColor: '#F5EFE6', color: '#999' }}
+            >
+              {t('generating')}
             </div>
           ) : (
             <div
@@ -107,6 +184,18 @@ export function IngredientDetailDialog({
             >
               {t('imagePlaceholder')}
             </div>
+          )}
+          {imageStatus === 'FAILED' && imageError && (
+            <p className="text-xs text-red-600">{imageError}</p>
+          )}
+          {!imageUrl && imageStatus !== 'PENDING' && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleGenerateImage}
+            >
+              {t('generateButton')}
+            </Button>
           )}
 
           <div className="space-y-2">
