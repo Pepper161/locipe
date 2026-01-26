@@ -19,7 +19,7 @@ SET "nameJa" = COALESCE(NULLIF("nameJa", ''), "name")
 WHERE ("nameJa" IS NULL OR "nameJa" = '');
 
 UPDATE "Ingredient"
-SET "name" = COALESCE("nameEn", "name")
+SET "name" = COALESCE(NULLIF("nameEn", ''), "name")
 WHERE "nameEn" IS NOT NULL;
 
 UPDATE "Recipe"
@@ -32,9 +32,9 @@ WHERE ("nameJa" IS NULL OR "nameJa" = '')
    OR "instructionsJa" = '';
 
 UPDATE "Recipe"
-SET "name" = COALESCE("nameEn", "name"),
-    "description" = COALESCE("descriptionEn", "description"),
-    "instructions" = COALESCE("instructionsEn", "instructions")
+SET "name" = COALESCE(NULLIF("nameEn", ''), "name"),
+    "description" = COALESCE(NULLIF("descriptionEn", ''), "description"),
+    "instructions" = COALESCE(NULLIF("instructionsEn", ''), "instructions")
 WHERE "nameEn" IS NOT NULL
    OR "descriptionEn" IS NOT NULL
    OR "instructionsEn" IS NOT NULL;
