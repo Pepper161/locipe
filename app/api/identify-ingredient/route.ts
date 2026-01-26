@@ -130,22 +130,26 @@ type PersistAliasPhrases = PersistAliasPhrase[]
 // - Logs: "[identify-ingredient] match lookup", "[identify-ingredient] draft need",
 //   and (if generation runs) "[identify-ingredient] draft generated (after)".
 // Optional: DB inspection (Prisma Studio) can confirm aliases, but is not required.
+// curl examples (replace BASE_URL and image paths):
+// - red onion: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/red-onion.jpg" -F "hints=red onion"
+// - lady's finger: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/okra.jpg" -F "hints=lady's finger"
+// - seed>=4: curl -X POST BASE_URL/api/identify-ingredient -F "image=@./tmp/known-ingredient.jpg" -F "hints=known ingredient"
 function collectAliasPhrases(payload: GeminiIngredientResponse): PersistAliasPhrases {
   return [
     payload.ingredientName,
     payload.ingredientNameJa,
     ...(payload.alternatives ?? []),
   ]
-    .filter(Boolean)
+    .filter((value): value is string => Boolean(value))
     .map((value) => value.trim())
-    .filter(Boolean)
+    .filter((value): value is string => Boolean(value))
     // Persist phrases only (no token splits); empty strings already removed above.
     .map((value) => value as PersistAliasPhrase)
 }
 
 function buildCandidateSets(payload: GeminiIngredientResponse) {
   const matchCandidates = new Set<string>()
-  const persistAliasPhrases = new Set<string>()
+  const persistAliasPhrases = new Set<PersistAliasPhrase>()
   const aliasPhrasesOnly = collectAliasPhrases(payload)
 
   aliasPhrasesOnly.forEach((value) => {
@@ -158,7 +162,7 @@ function buildCandidateSets(payload: GeminiIngredientResponse) {
 
 async function findIngredientAndRecipes(
   matchCandidates: Set<string>,
-  persistAliasPhrases: Set<string>
+  persistAliasPhrases: Set<PersistAliasPhrase>
 ): Promise<{ ingredient: Ingredient | null; recipes: RecipeWithIngredients[] }> {
   if (matchCandidates.size === 0) {
     return { ingredient: null, recipes: [] }
@@ -666,7 +670,7 @@ CRITICAL:
 
     const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
     const generationPending = generateCount > 0
-    // Manual check: identify "red onion" should not persist "red"/"onion" aliases; seed ingredient with >=4 recipes should skip after() generation.
+    // Manual check: use API-first steps above for alias and generation validation.
     if (generationPending && resolvedIngredient) {
       after(async () => {
         const generateStart = Date.now()
