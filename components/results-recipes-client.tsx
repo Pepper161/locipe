@@ -50,7 +50,7 @@ export function ResultsRecipesClient({
     shouldPoll ? 'pending' : 'idle'
   )
   const recipesRef = useRef(recipes)
-  const lastFetchedLengthRef = useRef<number | null>(null)
+  const lastFetchedLengthRef = useRef<number>(initialRecipes.length)
 
   useEffect(() => {
     recipesRef.current = recipes
@@ -65,7 +65,7 @@ export function ResultsRecipesClient({
     let attempts = 0
     let timer: NodeJS.Timeout | null = null
     let controller: AbortController | null = null
-    lastFetchedLengthRef.current = null
+    lastFetchedLengthRef.current = initialRecipes.length
 
     const stopPolling = (state: PollState) => {
       if (cancelled) return
@@ -101,10 +101,7 @@ export function ResultsRecipesClient({
           ? payload.recipes
           : []
         const prevFetchedLength = lastFetchedLengthRef.current
-        const fetchedIncreased =
-          typeof prevFetchedLength === 'number'
-            ? nextRecipes.length > prevFetchedLength
-            : nextRecipes.length > 0
+        const fetchedIncreased = nextRecipes.length > prevFetchedLength
         lastFetchedLengthRef.current = nextRecipes.length
 
         if (nextRecipes.length > 0) {
@@ -144,7 +141,7 @@ export function ResultsRecipesClient({
         controller.abort()
       }
     }
-  }, [shouldPoll, ingredientId, locale])
+  }, [shouldPoll, ingredientId, locale, initialRecipes.length])
 
   return (
     <>

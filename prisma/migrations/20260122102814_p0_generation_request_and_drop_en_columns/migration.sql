@@ -13,6 +13,32 @@ ALTER TABLE "RecipeIngredient" DROP CONSTRAINT "RecipeIngredient_recipeId_fkey";
 -- DropForeignKey
 ALTER TABLE "Review" DROP CONSTRAINT "Review_recipeId_fkey";
 
+-- Backfill localized fields before dropping English columns
+UPDATE "Ingredient"
+SET "nameJa" = COALESCE(NULLIF("nameJa", ''), "name")
+WHERE ("nameJa" IS NULL OR "nameJa" = '');
+
+UPDATE "Ingredient"
+SET "name" = COALESCE("nameEn", "name")
+WHERE "nameEn" IS NOT NULL;
+
+UPDATE "Recipe"
+SET "nameJa" = COALESCE(NULLIF("nameJa", ''), "name"),
+    "descriptionJa" = COALESCE("descriptionJa", "description"),
+    "instructionsJa" = COALESCE(NULLIF("instructionsJa", ''), "instructions")
+WHERE ("nameJa" IS NULL OR "nameJa" = '')
+   OR "descriptionJa" IS NULL
+   OR "instructionsJa" IS NULL
+   OR "instructionsJa" = '';
+
+UPDATE "Recipe"
+SET "name" = COALESCE("nameEn", "name"),
+    "description" = COALESCE("descriptionEn", "description"),
+    "instructions" = COALESCE("instructionsEn", "instructions")
+WHERE "nameEn" IS NOT NULL
+   OR "descriptionEn" IS NOT NULL
+   OR "instructionsEn" IS NOT NULL;
+
 -- AlterTable
 ALTER TABLE "Ingredient" DROP COLUMN "nameEn";
 

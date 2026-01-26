@@ -115,27 +115,50 @@ function expandTermVariants(value: string): string[] {
   return Array.from(variants).filter(Boolean)
 }
 
+type PersistAliasPhrase = string & { readonly __brand: 'PersistAliasPhrase' }
+type PersistAliasPhrases = PersistAliasPhrase[]
+
+// Manual check (API-first, no tools required):
+// - POST /api/identify-ingredient with `hints="red onion"` (image: red onion).
+//   - Observe response: `ingredientId` is stable across 2 calls, `ingredient` is not null.
+//   - Observe response: `generationPending` is false when enough recipes exist.
+//   - Observe logs: "[identify-ingredient] match lookup", "[identify-ingredient] draft need" (need/baseCount).
+// - POST /api/identify-ingredient with `hints="lady's finger"` (image: okra).
+//   - Observe response: ingredient matches okra (name/ID), and second call should match without drift.
+// Observability points (pass criteria):
+// - Response: `ingredientId`, `ingredient.name`, `generationPending`.
+// - Logs: "[identify-ingredient] match lookup", "[identify-ingredient] draft need",
+//   and (if generation runs) "[identify-ingredient] draft generated (after)".
+// Optional: DB inspection (Prisma Studio) can confirm aliases, but is not required.
+function collectAliasPhrases(payload: GeminiIngredientResponse): PersistAliasPhrases {
+  return [
+    payload.ingredientName,
+    payload.ingredientNameJa,
+    ...(payload.alternatives ?? []),
+  ]
+    .filter(Boolean)
+    .map((value) => value.trim())
+    .filter(Boolean)
+    // Persist phrases only (no token splits); empty strings already removed above.
+    .map((value) => value as PersistAliasPhrase)
+}
+
 function buildCandidateSets(payload: GeminiIngredientResponse) {
   const matchCandidates = new Set<string>()
-  const persistAliases = new Set<string>()
-  const push = (value?: string) => {
-    if (!value) return
-    const trimmed = value.trim()
-    if (!trimmed) return
-    persistAliases.add(trimmed)
-    expandTermVariants(trimmed).forEach((variant) => matchCandidates.add(variant))
-  }
+  const persistAliasPhrases = new Set<string>()
+  const aliasPhrasesOnly = collectAliasPhrases(payload)
 
-  push(payload.ingredientName)
-  push(payload.ingredientNameJa)
-  payload.alternatives?.forEach((alt) => push(alt))
+  aliasPhrasesOnly.forEach((value) => {
+    persistAliasPhrases.add(value)
+    expandTermVariants(value).forEach((variant) => matchCandidates.add(variant))
+  })
 
-  return { matchCandidates, persistAliases }
+  return { matchCandidates, persistAliasPhrases }
 }
 
 async function findIngredientAndRecipes(
   matchCandidates: Set<string>,
-  persistAliases: Set<string>
+  persistAliasPhrases: Set<string>
 ): Promise<{ ingredient: Ingredient | null; recipes: RecipeWithIngredients[] }> {
   if (matchCandidates.size === 0) {
     return { ingredient: null, recipes: [] }
@@ -148,7 +171,8 @@ async function findIngredientAndRecipes(
     return { ingredient: null, recipes: [] }
   }
 
-  await updateIngredientAliases(matched, Array.from(persistAliases))
+  // Persist phrase-level aliases only; never pass tokenized candidates here.
+  await updateIngredientAliases(matched, Array.from(persistAliasPhrases))
 
   const recipes = await prisma.recipe.findMany({
     where: {
@@ -190,13 +214,7 @@ async function createIngredientFromCandidates(
     throw new Error('Ingredient name missing from Gemini response')
   }
   const nameJa = geminiData.ingredientNameJa?.trim() || ''
-  const aliases = [
-    primaryName,
-    nameJa,
-    ...(geminiData.alternatives ?? []),
-  ]
-    .filter(Boolean)
-    .map((value) => value.trim())
+  const aliases = collectAliasPhrases(geminiData)
 
   const created = await prisma.ingredient.create({
     data: {
@@ -212,7 +230,7 @@ async function createIngredientFromCandidates(
 
 async function updateIngredientAliases(
   ingredient: Ingredient,
-  persistAliases: string[]
+  aliasPhrasesOnly: PersistAliasPhrases
 ) {
   const existing = new Map<string, string>()
   const seedValues = [
@@ -230,7 +248,7 @@ async function updateIngredientAliases(
   })
 
   const additions: string[] = []
-  persistAliases.forEach((value) => {
+  aliasPhrasesOnly.forEach((value) => {
     if (!value) return
     const trimmed = value.trim()
     if (!trimmed) return
@@ -562,12 +580,12 @@ CRITICAL:
       description: localizedDescription ?? repairedIngredientData.description,
     }
 
-    const { matchCandidates, persistAliases } =
+    const { matchCandidates, persistAliasPhrases } =
       buildCandidateSets(normalizedGeminiData)
     const matchStart = Date.now()
     const { ingredient, recipes } = await findIngredientAndRecipes(
       matchCandidates,
-      persistAliases
+      persistAliasPhrases
     )
     const matchMs = Date.now() - matchStart
     console.info('[identify-ingredient] match lookup', {
@@ -584,36 +602,36 @@ CRITICAL:
     }
 
     if (ingredient) {
-    const existingStart = Date.now()
-    const excludeIds = collected
-      .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
-      .filter((value): value is number => value !== null)
-    const moreRecipes = await fetchRecipesByIngredientId(
-      resolvedIngredient.id,
-      excludeIds
-    )
+      const existingStart = Date.now()
+      const excludeIds = collected
+        .map((recipe) => (typeof recipe.id === 'number' ? recipe.id : null))
+        .filter((value): value is number => value !== null)
+      const moreRecipes = await fetchRecipesByIngredientId(
+        resolvedIngredient.id,
+        excludeIds
+      )
       const existingMs = Date.now() - existingStart
       if (moreRecipes.length > 0) {
         collected = dedupeRecipes([...collected, ...moreRecipes])
       }
       console.info('[identify-ingredient] existing recipes lookup', {
-      ingredientId: resolvedIngredient.id,
-      fetched: moreRecipes.length,
-      ms: existingMs,
-    })
+        ingredientId: resolvedIngredient.id,
+        fetched: moreRecipes.length,
+        ms: existingMs,
+      })
     }
 
     let generationBaseCount = collected.length
     let generationRequestId: number | null = null
     if (resolvedIngredient) {
       const requestStart = Date.now()
-    const request = await findOrCreateGenerationRequest({
-      ingredientIds: [resolvedIngredient.id],
-      locale,
-      region: null,
-      promptVersion: PROMPT_VERSION,
-      params: {
-        ingredientName: normalizedGeminiData.ingredientName,
+      const request = await findOrCreateGenerationRequest({
+        ingredientIds: [resolvedIngredient.id],
+        locale,
+        region: null,
+        promptVersion: PROMPT_VERSION,
+        params: {
+          ingredientName: normalizedGeminiData.ingredientName,
           hints: hints ?? null,
           locationHint,
           promptVersion: PROMPT_VERSION,
@@ -621,17 +639,13 @@ CRITICAL:
       })
       generationRequestId = request.id
       const requestCount = await countRecipesByGenerationRequest(request.id)
-    const legacyCount = await prisma.recipe.count({
-      where: {
-        generationIngredientId: resolvedIngredient.id,
-        generationRequestId: null,
-      },
-    })
-      generationBaseCount = Math.max(
-        collected.length,
-        requestCount,
-        legacyCount
-      )
+      const legacyCount = await prisma.recipe.count({
+        where: {
+          generationIngredientId: resolvedIngredient.id,
+          generationRequestId: null,
+        },
+      })
+      generationBaseCount = Math.max(collected.length, requestCount, legacyCount)
       console.info('[identify-ingredient] generation request lookup', {
         requestId: request.id,
         requestCount,
@@ -641,6 +655,7 @@ CRITICAL:
       })
     }
 
+    // If we already have enough recipes, do not trigger generation.
     const need = Math.max(0, MAX_RECIPES - generationBaseCount)
     console.info('[identify-ingredient] draft need', {
       need,
