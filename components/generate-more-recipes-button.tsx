@@ -5,23 +5,31 @@ import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
+import type { LocalizedRecipe, SupportedLocale } from '@/lib/types'
 
 type Props = {
   ingredientName: string
   hints?: string | null
   excludeRecipeIds?: number[]
+  locale: SupportedLocale
+  onGenerated?: (recipe: LocalizedRecipe) => void
 }
 
 export function GenerateMoreRecipesButton({
   ingredientName,
   hints,
   excludeRecipeIds,
+  locale,
+  onGenerated,
 }: Props) {
   const t = useTranslations('results')
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
 
-  type GeneratePayload = { error?: { message?: string; requestId?: string } } | null
+  type GeneratePayload = {
+    recipeId?: number | null
+    error?: { message?: string; requestId?: string }
+  } | null
 
   const handleClick = async () => {
     if (!ingredientName) {
@@ -54,6 +62,18 @@ export function GenerateMoreRecipesButton({
         return
       }
       toast.success(t('generateMoreSuccess'))
+      if (payload?.recipeId && onGenerated) {
+        const detail = await fetch(
+          `/api/recipes/${payload.recipeId}?locale=${encodeURIComponent(locale)}`
+        )
+        if (detail.ok) {
+          const data = await detail.json()
+          if (data?.recipe) {
+            onGenerated(data.recipe as LocalizedRecipe)
+            return
+          }
+        }
+      }
       router.refresh()
     } catch (error) {
       console.error('generate more recipes failed', error)
