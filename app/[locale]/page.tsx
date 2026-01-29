@@ -142,6 +142,7 @@ export default function Home() {
         recipes?: unknown[]
         ingredientId?: number
         generationPending?: boolean
+        generationRequestId?: number
       }
       type ApiErrorPayload = {
         ok?: boolean
@@ -211,7 +212,7 @@ export default function Home() {
 
       const recipes = data?.recipes ?? []
       if (recipes.length === 0) {
-        toast.error(tHome('toasts.noRecipes'))
+        toast(tHome('toasts.noRecipes'))
       }
 
       const searchParams = new URLSearchParams()
@@ -235,6 +236,9 @@ export default function Home() {
       }
       if (typeof data?.ingredientId === 'number') {
         searchParams.set('ingredientId', data.ingredientId.toString())
+      }
+      if (typeof data?.generationRequestId === 'number') {
+        searchParams.set('generationRequestId', data.generationRequestId.toString())
       }
       if (typeof data?.generationPending === 'boolean') {
         searchParams.set('generationPending', data.generationPending ? '1' : '0')

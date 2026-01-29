@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai'
 import { prisma } from '../prisma'
 import { uploadRecipeImage } from '../storage/blob'
 
-type Params = { recipeId: number | string }
+type Params = { recipeId: number | string; forcePending?: boolean }
 
 type ImagenResult = { buffer: Buffer | null; error?: string }
 
@@ -106,7 +106,7 @@ async function tryGenerateWithModel(
   }
 }
 
-export async function generateRecipeImage({ recipeId }: Params) {
+export async function generateRecipeImage({ recipeId, forcePending }: Params) {
   const id = Number(recipeId)
   if (!Number.isFinite(id)) return null
 
@@ -123,11 +123,10 @@ export async function generateRecipeImage({ recipeId }: Params) {
   })
 
   if (!recipe) return null
-  if (
-    recipe.imageUrl ||
-    recipe.imageStatus === IMAGE_STATUS_READY ||
-    recipe.imageStatus === IMAGE_STATUS_PENDING
-  ) {
+  if (recipe.imageUrl || recipe.imageStatus === IMAGE_STATUS_READY) {
+    return recipe
+  }
+  if (recipe.imageStatus === IMAGE_STATUS_PENDING && !forcePending) {
     return recipe
   }
 

@@ -88,9 +88,15 @@ export default async function ResultsPage({
   const descriptionEnParam = getFirstParam(resolvedParams?.descriptionEn)
   const generationPendingParam = getFirstParam(resolvedParams?.generationPending)
   const ingredientIdParam = Number(getFirstParam(resolvedParams?.ingredientId))
+  const generationRequestIdParam = Number(
+    getFirstParam(resolvedParams?.generationRequestId)
+  )
   const generationPending = generationPendingParam === '1'
   const ingredientId = Number.isFinite(ingredientIdParam)
     ? ingredientIdParam
+    : undefined
+  const generationRequestId = Number.isFinite(generationRequestIdParam)
+    ? generationRequestIdParam
     : undefined
   const detectionDescription =
     locale === 'ja'
@@ -282,6 +288,7 @@ export default async function ResultsPage({
         <ResultsRecipesClient
           initialRecipes={recipes}
           ingredientId={ingredientId}
+          generationRequestId={generationRequestId}
           generationPending={generationPending}
           locale={locale}
           hasQuery={hasQuery}

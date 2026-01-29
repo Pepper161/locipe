@@ -21,8 +21,8 @@ export const runtime = 'nodejs'
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const MAX_RECIPES = 4
-const MAX_DRAFT_GENERATION = 1
 const MAX_EXISTING_RECIPES = 12
+const MAX_BACKGROUND_ATTEMPTS = 8
 const PROMPT_VERSION = 'v1'
 const CONTENT_STATUS_OFFICIAL = 'OFFICIAL'
 const CONTENT_STATUS_DRAFT = 'DRAFT'
@@ -313,6 +313,21 @@ async function fetchRecipesByIngredientId(
   })
 }
 
+async function countRecipesForIngredient(
+  ingredientId: number,
+  generationRequestId?: number | null
+) {
+  return prisma.recipe.count({
+    where: {
+      OR: [
+        { recipeIngredients: { some: { ingredientId } } },
+        { generationIngredientId: ingredientId },
+        ...(generationRequestId ? [{ generationRequestId }] : []),
+      ],
+    },
+  })
+}
+
 function splitRecipesByStatus(recipes: RecipeWithIngredients[]) {
   const official: RecipeWithIngredients[] = []
   const drafts: RecipeWithIngredients[] = []
@@ -390,52 +405,6 @@ function resolveDraftPrimaryIngredient(
   )
 }
 
-async function generateDraftRecipes({
-  count,
-  ingredientName,
-  ingredientId,
-  hints,
-  locationHint,
-  locale,
-  apiKey,
-  model,
-  skipCache,
-  dedupeRecipes,
-}: {
-  count: number
-  ingredientName: string
-  ingredientId?: number | null
-  hints: string | null
-  locationHint: string
-  locale: 'en' | 'ja'
-  apiKey: string
-  model: string
-  skipCache?: boolean
-  dedupeRecipes?: RecipeWithIngredients[]
-}) {
-  const drafts: RecipeWithIngredients[] = []
-  const dedupeCandidates = dedupeRecipes ? [...dedupeRecipes] : []
-  for (let i = 0; i < count; i += 1) {
-    const draft = await generateDraftRecipe({
-      ingredientName,
-      ingredientIds: ingredientId ? [ingredientId] : undefined,
-      hints,
-      locationHint,
-      locale,
-      promptVersion: PROMPT_VERSION,
-      apiKey,
-      model,
-      skipCache,
-      dedupeRecipes: dedupeCandidates,
-    })
-    if (draft) {
-      drafts.push(draft)
-      dedupeCandidates.push(draft)
-    }
-  }
-  return drafts
-}
-
 export async function POST(request: NextRequest) {
   const requestStart = Date.now()
   try {
@@ -456,6 +425,7 @@ export async function POST(request: NextRequest) {
         ingredientName: null,
         ingredient: null,
         ingredientId: null,
+        generationRequestId: null,
         generationPending: false,
         gemini: null,
         recipes: localizedFallback,
@@ -668,28 +638,55 @@ CRITICAL:
       generationRequestId,
     })
 
-    const generateCount = Math.min(need, MAX_DRAFT_GENERATION)
-    const generationPending = generateCount > 0
+    const generationPending = need > 0
     // Manual check: use API-first steps above for alias and generation validation.
     if (generationPending && resolvedIngredient) {
       after(async () => {
         const generateStart = Date.now()
+        let attempts = 0
+        let generated = 0
         try {
-          const generatedDrafts = await generateDraftRecipes({
-            count: generateCount,
-            ingredientName: normalizedGeminiData.ingredientName,
-            ingredientId: resolvedIngredient.id,
-            hints,
-            locationHint,
-            locale,
-            apiKey,
-            model: geminiModel,
-            skipCache: true,
-            dedupeRecipes: collected,
-          })
+          while (attempts < MAX_BACKGROUND_ATTEMPTS) {
+            const currentCount = await countRecipesForIngredient(
+              resolvedIngredient.id,
+              generationRequestId
+            )
+            if (currentCount >= MAX_RECIPES) {
+              break
+            }
+
+            attempts += 1
+            const existing = await fetchRecipesByIngredientId(
+              resolvedIngredient.id,
+              []
+            )
+            const draft = await generateDraftRecipe({
+              ingredientName: normalizedGeminiData.ingredientName,
+              ingredientIds: [resolvedIngredient.id],
+              hints,
+              locationHint,
+              locale,
+              promptVersion: PROMPT_VERSION,
+              apiKey,
+              model: geminiModel,
+              skipCache: true,
+              dedupeRecipes: existing,
+            })
+
+            if (draft) {
+              generated += 1
+            } else {
+              console.info('[identify-ingredient] draft generation skipped', {
+                attempt: attempts,
+                currentCount,
+              })
+            }
+          }
+
           console.info('[identify-ingredient] draft generated (after)', {
-            requested: generateCount,
-            generated: generatedDrafts.length,
+            requested: Math.min(need, MAX_RECIPES),
+            generated,
+            attempts,
             ms: Date.now() - generateStart,
           })
         } catch (error) {
@@ -730,6 +727,7 @@ CRITICAL:
         finalIngredient?.name ?? normalizedGeminiData.ingredientName,
       ingredient: finalIngredient,
       ingredientId: finalIngredient?.id ?? null,
+      generationRequestId: generationRequestId ?? null,
       generationPending,
       gemini: normalizedGeminiData,
       recipes: localizedRecipes,
@@ -748,6 +746,7 @@ CRITICAL:
       ingredientName: null,
       ingredient: null,
       ingredientId: null,
+      generationRequestId: null,
       generationPending: false,
       gemini: null,
       recipes: localizedFallback,
