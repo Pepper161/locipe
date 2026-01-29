@@ -31,10 +31,12 @@ export async function GET(request: NextRequest) {
     const generationRequestId = generationRequestIdRaw
       ? Number(generationRequestIdRaw)
       : null
-    const recipes = Number.isFinite(generationRequestId)
+    const hasGenerationRequestId =
+      Number.isFinite(generationRequestId) && generationRequestId !== null
+    const recipes = hasGenerationRequestId
       ? await findRecipesByGenerationRequest(
           ingredientId,
-          generationRequestId,
+          generationRequestId as number,
           locale
         )
       : (await findRecipesByIngredientId(ingredientId, 4, locale)).recipes
