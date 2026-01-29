@@ -4,7 +4,10 @@
     "ingredientFallback": "食材",
     "regionLabel": "{region}の料理",
     "findAnother": "別の食材を探す",
-    "imagePlaceholder": "画像準備中"
+    "imagePlaceholder": "画像準備中",
+    "imageGenerating": "画像生成中...",
+    "imageGenerationFailed": "画像の生成に失敗しました。",
+    "imageGenerationTimeout": "画像生成がタイムアウトしました。"
   },
   "language": {
     "label": "言語",
@@ -40,7 +43,16 @@
     "loadingButton": "食材を識別中...",
     "previewAlt": "アップロード画像",
     "removeImage": "画像を削除",
-    "photoHelper": "タップまたはドラッグ＆ドロップで1枚の写真をアップロードしてください。"
+    "photoHelper": "カメラで撮影するかギャラリーから選択（ドラッグ＆ドロップも可）",
+    "cameraButton": "カメラで撮影",
+    "galleryButton": "ギャラリーから選択",
+    "cameraCancel": "キャンセル",
+    "cameraStarting": "カメラを起動しています...",
+    "cameraHelper": "食材を映したらシャッターを押してください。",
+    "cameraCapture": "シャッター",
+    "cameraSwitch": "カメラを切り替える",
+    "cameraFileFallback": "ファイルを選択",
+    "cameraError": "カメラの利用を許可するか、写真を選択してください。"
   },
   "results": {
     "title": "{ingredient}のレシピ候補",
@@ -52,7 +64,14 @@
     "alternativesLabel": "他に考えられる名称",
     "userHintsLabel": "入力したヒント",
     "noRecipes": "この食材を使ったレシピはまだ登録されていません",
-    "cta": "別の食材を探す"
+    "generationPending": "生成中（最大10秒で自動更新）",
+    "generationTimeout": "生成が完了しませんでした。更新してください。",
+    "cta": "別の食材を探す",
+    "generateMore": "\u30ec\u30b7\u30d4\u3092\u8ffd\u52a0\u751f\u6210",
+    "generateMoreLoading": "\u751f\u6210\u4e2d...",
+    "generateMoreSuccess": "\u30ec\u30b7\u30d4\u30921\u4ef6\u8ffd\u52a0\u751f\u6210\u3057\u307e\u3057\u305f\u3002",
+    "generateMoreError": "\u30ec\u30b7\u30d4\u751f\u6210\u306b\u5931\u6557\u3057\u307e\u3057\u305f\u3002",
+    "generateMoreMissing": "\u98df\u6750\u60c5\u5831\u304c\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3002"
   },
   "recipesList": {
     "heading": "{ingredient}を使ったレシピ",
@@ -112,6 +131,9 @@
     "closeAria": "閉じる",
     "imageAlt": "{name}の写真",
     "imagePlaceholder": "写真は準備中です",
+    "generateButton": "画像を生成する",
+    "generating": "画像を生成しています...",
+    "generateFailed": "画像の生成に失敗しました。",
     "helper": "店員さんに聞くときは下記の名前が伝わりやすいです。画像とあわせて見せるとスムーズです。",
     "aliasesMissing": "別名情報はまだ登録されていません"
   },

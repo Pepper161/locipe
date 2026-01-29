@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import { useParams } from 'next/navigation'
@@ -16,6 +16,11 @@ import type { LocalizedRecipe, NearbyStore } from '@/lib/types'
 
 type RecipeDetail = LocalizedRecipe
 type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
+type ImageStatusType = 'NONE' | 'PENDING' | 'READY' | 'FAILED'
+
+function isRemoteImage(url?: string | null) {
+  return !!url && /^https?:\/\//i.test(url)
+}
 
 export default function RecipeDetailPage() {
   const params = useParams()
@@ -31,6 +36,12 @@ export default function RecipeDetailPage() {
   const router = useRouter()
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [imageStatus, setImageStatus] = useState<ImageStatusType>('NONE')
+  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [imageError, setImageError] = useState<string | null>(null)
+  const pollAttemptsRef = useRef(0)
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hasRequestedImageRef = useRef(false)
   const [servingMultiplier, setServingMultiplier] = useState(1)
   const [isFindingStore, setIsFindingStore] = useState(false)
   const [isLoadingStores, setIsLoadingStores] = useState(false)
@@ -41,9 +52,12 @@ export default function RecipeDetailPage() {
     longitude: number
   } | null>(null)
   const [selectedIngredient, setSelectedIngredient] = useState<{
+    id: number
     name: string
     aliases: string[]
     imageUrl?: string | null
+    imageStatus?: string | null
+    imageError?: string | null
   } | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
@@ -65,6 +79,12 @@ export default function RecipeDetailPage() {
 
         const data = await response.json()
         setRecipe(data.recipe)
+        setImageUrl(data.recipe?.imageUrl ?? null)
+        setImageStatus(
+          (data.recipe?.imageStatus as ImageStatusType) ?? 'NONE'
+        )
+        setImageError(data.recipe?.imageError ?? null)
+        hasRequestedImageRef.current = false
       } catch (error) {
         console.error('Error:', error)
         toast.error(t('toasts.notFound'))
@@ -83,6 +103,119 @@ export default function RecipeDetailPage() {
     }
   }, [locale, recipeId, router, t])
 
+  const applyImageStatus = useCallback(
+    (payload: {
+      status?: ImageStatusType
+      imageUrl?: string | null
+      error?: string | null
+    }): ImageStatusType => {
+      const nextStatus = payload.status ?? 'NONE'
+      setImageStatus(nextStatus)
+      setImageUrl(payload.imageUrl ?? null)
+      setImageError(payload.error ?? null)
+      return nextStatus
+    },
+    []
+  )
+
+  const startPollingImage = useCallback(() => {
+    if (!recipeId) return
+    if (pollAttemptsRef.current >= 10) {
+      setImageStatus('FAILED')
+      setImageError(tCommon('imageGenerationTimeout'))
+      return
+    }
+
+    pollAttemptsRef.current += 1
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current)
+    }
+
+    pollTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/recipes/${recipeId}/generate-image`)
+        if (!res.ok) {
+          throw new Error('Failed to fetch image generation status')
+        }
+        const data = await res.json()
+        const status = applyImageStatus({
+          status: data.status,
+          imageUrl: data.imageUrl,
+          error: data.error,
+        })
+
+        if (status === 'PENDING') {
+          startPollingImage()
+        }
+      } catch (error) {
+        console.error('Image polling error', error)
+        setImageStatus('FAILED')
+        setImageError(tCommon('imageGenerationFailed'))
+      }
+    }, 3000)
+  }, [applyImageStatus, recipeId, tCommon])
+
+  const triggerImageGeneration = useCallback(() => {
+    if (!recipeId) return
+    pollAttemptsRef.current = 0
+    setImageStatus('PENDING')
+    setImageError(null)
+
+    const run = async () => {
+      try {
+        const res = await fetch(`/api/recipes/${recipeId}/generate-image`, {
+        method: 'POST',
+      })
+      if (!res.ok) {
+        throw new Error('Failed to request image generation')
+      }
+      const data = await res.json()
+      const status = applyImageStatus({
+        status: data.status,
+        imageUrl: data.imageUrl,
+        error: data.error,
+      })
+
+      if (status === 'PENDING') {
+        startPollingImage()
+      }
+    } catch (error) {
+      console.error('Image generation trigger error', error)
+      setImageStatus('FAILED')
+      setImageError(tCommon('imageGenerationFailed'))
+    }
+    }
+
+    void run()
+  }, [applyImageStatus, recipeId, startPollingImage, tCommon])
+
+  useEffect(() => {
+    if (!recipeId) return
+    if (imageUrl) return
+    if (hasRequestedImageRef.current) return
+    if (imageStatus === 'NONE' || imageStatus === 'FAILED') {
+      hasRequestedImageRef.current = true
+      triggerImageGeneration()
+    }
+  }, [imageStatus, imageUrl, recipeId, triggerImageGeneration])
+
+  useEffect(() => {
+    if (!recipeId) return
+    if (imageUrl) return
+    if (imageStatus === 'PENDING') {
+      hasRequestedImageRef.current = true
+      startPollingImage()
+    }
+  }, [imageStatus, imageUrl, recipeId, startPollingImage])
+
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current)
+      }
+    }
+  }, [])
+
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -96,6 +229,7 @@ export default function RecipeDetailPage() {
   }
 
   const adjustedServings = recipe.baseServings * servingMultiplier
+  const imageErrorMessage = imageError ?? tCommon('imageGenerationFailed')
 
   const adjustAmount = (amount?: number | null, unit?: string | null) => {
     if (amount == null) {
@@ -123,7 +257,7 @@ export default function RecipeDetailPage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ latitude, longitude }),
+        body: JSON.stringify({ latitude, longitude, locale }),
       })
 
       if (!response.ok) {
@@ -178,7 +312,40 @@ export default function RecipeDetailPage() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
-      <Toaster position="top-center" />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          success: {
+            duration: 5000,
+            style: {
+              background: '#10B981',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#10B981',
+            },
+          },
+          error: {
+            duration: 6000,
+            style: {
+              background: '#EF4444',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#EF4444',
+            },
+          },
+        }}
+      />
       <IngredientDetailDialog
         ingredient={selectedIngredient}
         open={isDialogOpen}
@@ -215,15 +382,29 @@ export default function RecipeDetailPage() {
             {t('backButton')}
           </Button>
 
-          {recipe.imageUrl && (
-            <div className="relative h-80 w-full overflow-hidden rounded-lg bg-gray-100">
+          <div className="relative h-80 w-full overflow-hidden rounded-lg bg-gray-100">
+            {imageUrl ? (
               <Image
-                src={recipe.imageUrl}
+                src={imageUrl}
                 alt={recipe.name}
                 fill
                 className="object-cover"
+                unoptimized={isRemoteImage(imageUrl)}
               />
-            </div>
+            ) : imageStatus === 'PENDING' ? (
+              <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">
+                <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
+                <span>{tCommon('imageGenerating')}</span>
+              </div>
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                {tCommon('imagePlaceholder')}
+              </div>
+            )}
+          </div>
+
+          {imageStatus === 'FAILED' && (
+            <p className="text-sm text-red-600">{imageErrorMessage}</p>
           )}
 
           <div className="space-y-4">
@@ -301,9 +482,12 @@ export default function RecipeDetailPage() {
                       type="button"
                       onClick={() => {
                         setSelectedIngredient({
+                          id: item.ingredient.id,
                           name: item.ingredient.name,
                           aliases: item.ingredient.aliases,
                           imageUrl: item.ingredient.imageUrl,
+                          imageStatus: item.ingredient.imageStatus,
+                          imageError: item.ingredient.imageError,
                         })
                         setIsDialogOpen(true)
                       }}

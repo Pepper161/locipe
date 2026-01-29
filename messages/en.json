@@ -4,7 +4,10 @@
     "ingredientFallback": "Ingredient",
     "regionLabel": "{region} cuisine",
     "findAnother": "Find another ingredient",
-    "imagePlaceholder": "Image coming soon"
+    "imagePlaceholder": "Image coming soon",
+    "imageGenerating": "Generating image...",
+    "imageGenerationFailed": "Image generation failed.",
+    "imageGenerationTimeout": "Image generation timed out."
   },
   "language": {
     "label": "Language",
@@ -40,7 +43,16 @@
     "loadingButton": "Identifying ingredient...",
     "previewAlt": "Uploaded ingredient image",
     "removeImage": "Remove image",
-    "photoHelper": "Tap to upload or drag & drop a single photo."
+    "photoHelper": "Take a photo or choose from library (drag & drop works too).",
+    "cameraButton": "Take Photo",
+    "galleryButton": "Choose from Library",
+    "cameraCancel": "Cancel",
+    "cameraStarting": "Starting camera...",
+    "cameraHelper": "Point at the ingredient, then tap shutter.",
+    "cameraCapture": "Shutter",
+    "cameraSwitch": "Switch camera",
+    "cameraFileFallback": "Choose file",
+    "cameraError": "Allow camera access or pick a photo instead."
   },
   "results": {
     "title": "Recipe ideas for {ingredient}",
@@ -52,7 +64,14 @@
     "alternativesLabel": "Other possible names",
     "userHintsLabel": "Hints you entered",
     "noRecipes": "No recipes have been registered for this ingredient yet.",
-    "cta": "Find another ingredient"
+    "generationPending": "Generating recipes (auto-refresh up to 10 seconds).",
+    "generationTimeout": "Generation did not finish. Please refresh.",
+    "cta": "Find another ingredient",
+    "generateMore": "Generate another recipe",
+    "generateMoreLoading": "Generating...",
+    "generateMoreSuccess": "Generated one more recipe.",
+    "generateMoreError": "Failed to generate a recipe.",
+    "generateMoreMissing": "Ingredient information is missing."
   },
   "recipesList": {
     "heading": "Recipes using {ingredient}",
@@ -112,6 +131,9 @@
     "closeAria": "Close dialog",
     "imageAlt": "Photo of {name}",
     "imagePlaceholder": "Image coming soon",
+    "generateButton": "Generate image",
+    "generating": "Generating image...",
+    "generateFailed": "Failed to generate image.",
     "helper": "Show these names (and the photo) when asking store staff for help.",
     "aliasesMissing": "Alternate names have not been registered yet."
   },

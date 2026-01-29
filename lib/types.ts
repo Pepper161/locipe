@@ -1,4 +1,7 @@
-import { Prisma } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
+
+export type ContentStatus = 'OFFICIAL' | 'DRAFT'
+export type ImageStatus = 'NONE' | 'PENDING' | 'READY' | 'FAILED'
 
 // Gemini APIのレスポンス型
 export interface GeminiIngredientResponse {
@@ -20,30 +23,44 @@ export type RecipeWithIngredients = Prisma.RecipeGetPayload<{
           select: {
             id: true
             name: true
+            nameJa: true
             aliases: true
             imageUrl: true
+            imageStatus: true
+            imageError: true
+            imageGeneratedAt: true
           }
         }
       }
     }
   }
-}>
+}> & {
+  status?: ContentStatus
+  generationMetadata?: Prisma.JsonValue | null
+  imagePrompt?: string | null
+  imageStatus?: ImageStatus
+  imageError?: string | null
+  imageGeneratedAt?: Date | string | null
+}
 export type SupportedLocale = 'en' | 'ja'
 export type LocalizedRecipe = Omit<
   RecipeWithIngredients,
   | 'name'
   | 'description'
   | 'instructions'
-  | 'nameEn'
   | 'nameJa'
-  | 'descriptionEn'
   | 'descriptionJa'
-  | 'instructionsEn'
   | 'instructionsJa'
 > & {
   name: string
   description: string | null
   instructions: string
+  status: ContentStatus
+  generationMetadata: Prisma.JsonValue | null
+  imagePrompt: string | null
+  imageStatus: ImageStatus
+  imageError: string | null
+  imageGeneratedAt: string | Date | null
 }
 // 画像アップロードのリクエスト型
 export interface ImageUploadRequest {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'crypto'
 import { localizeRecipe } from '@/lib/recipes'
 import { resolveRequestLocale } from '@/lib/request-locale'
 import { prisma } from '@/lib/prisma'
@@ -27,8 +28,21 @@ export async function GET(
     const resolved = await resolveParams(params)
     const recipeId = Number(resolved.id)
     if (Number.isNaN(recipeId)) {
+      const requestId = randomUUID()
+      console.error('[recipe-detail] error', {
+        requestId,
+        code: 'BAD_REQUEST',
+        message: 'レシピIDが不正です',
+      })
       return NextResponse.json(
-        { error: 'レシピIDが不正です' },
+        {
+          ok: false,
+          error: {
+            code: 'BAD_REQUEST',
+            message: 'レシピIDが不正です',
+            requestId,
+          },
+        },
         { status: 400 }
       )
     }
@@ -42,8 +56,12 @@ export async function GET(
               select: {
                 id: true,
                 name: true,
+                nameJa: true,
                 aliases: true,
                 imageUrl: true,
+                imageStatus: true,
+                imageError: true,
+                imageGeneratedAt: true,
               },
             },
           },
@@ -57,8 +75,22 @@ export async function GET(
     })
 
     if (!recipe) {
+      const requestId = randomUUID()
+      console.error('[recipe-detail] error', {
+        requestId,
+        code: 'NOT_FOUND',
+        message: 'レシピが見つかりませんでした',
+        recipeId,
+      })
       return NextResponse.json(
-        { error: 'レシピが見つかりませんでした' },
+        {
+          ok: false,
+          error: {
+            code: 'NOT_FOUND',
+            message: 'レシピが見つかりませんでした',
+            requestId,
+          },
+        },
         { status: 404 }
       )
     }
@@ -66,11 +98,19 @@ export async function GET(
     const locale = await resolveRequestLocale(request)
     const localized = localizeRecipe(recipe, locale)
 
-    return NextResponse.json({ recipe: localized })
+    return NextResponse.json({ ok: true, recipe: localized })
   } catch (error) {
-    console.error('Recipe fetch error:', error)
+    const requestId = randomUUID()
+    console.error('Recipe fetch error:', error, { requestId })
     return NextResponse.json(
-      { error: 'レシピの取得に失敗しました' },
+      {
+        ok: false,
+        error: {
+          code: 'INTERNAL',
+          message: 'レシピの取得に失敗しました',
+          requestId,
+        },
+      },
       { status: 500 }
     )
   }

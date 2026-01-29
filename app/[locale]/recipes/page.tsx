@@ -26,6 +26,10 @@ interface RecipeSummary {
   }[]
 }
 
+function isRemoteImage(url?: string | null) {
+  return !!url && /^https?:\/\//i.test(url)
+}
+
 function RecipesContent() {
   const t = useTranslations('recipesList')
   const locale = useLocale()
@@ -131,6 +135,7 @@ function RecipesContent() {
                       alt={recipe.name}
                       fill
                       className="object-cover"
+                      unoptimized={isRemoteImage(recipe.imageUrl)}
                     />
                   </div>
                 )}
@@ -178,7 +183,40 @@ function RecipesContent() {
 export default function RecipesPage() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
-      <Toaster position="top-center" />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          success: {
+            duration: 5000,
+            style: {
+              background: '#10B981',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#10B981',
+            },
+          },
+          error: {
+            duration: 6000,
+            style: {
+              background: '#EF4444',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#EF4444',
+            },
+          },
+        }}
+      />
 
       <header
         className="sticky top-0 z-10 backdrop-blur-sm"

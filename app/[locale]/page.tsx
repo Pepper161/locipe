@@ -17,6 +17,7 @@ export default function Home() {
   const locale = useLocale()
   const isJapaneseLocale = locale === 'ja'
   const tHome = useTranslations('home')
+  const tCommon = useTranslations('common')
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [targetProgress, setTargetProgress] = useState(0)
@@ -27,6 +28,11 @@ export default function Home() {
   const [isResolvingLocationLabel, setIsResolvingLocationLabel] = useState(false)
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const currentProgressRef = useRef(0)
+  const [apiError, setApiError] = useState<{
+    message: string
+    requestId?: string
+    status?: number
+  } | null>(null)
 
   // Dynamic progress animation
   useEffect(() => {
@@ -120,11 +126,46 @@ export default function Home() {
 
       const [response] = await Promise.all([apiPromise, progressPromise])
 
-      if (!response.ok) {
-        throw new Error(tHome('toasts.identifyFailed'))
+      type IdentifyGemini = {
+        ingredientName?: string
+        ingredientNameJa?: string
+        alternatives?: string[]
+        description?: string
+        descriptionJa?: string
+        descriptionEn?: string
+        confidence?: number
+      }
+      type IdentifyResponse = {
+        ingredient?: { name?: string }
+        ingredientName?: string
+        gemini?: IdentifyGemini
+        recipes?: unknown[]
+        ingredientId?: number
+        generationPending?: boolean
+      }
+      type ApiErrorPayload = {
+        ok?: boolean
+        error?: { message?: string; requestId?: string }
+      }
+      let data: (IdentifyResponse & ApiErrorPayload) | null = null
+      try {
+        data = (await response.json()) as IdentifyResponse
+      } catch {
+        data = null
       }
 
-      const data = await response.json()
+      if (!response.ok && !(Array.isArray(data?.recipes) && data.recipes.length > 0)) {
+        const message =
+          data?.error?.message ?? tHome('toasts.identifyFailed')
+        const requestId = data?.error?.requestId
+        setApiError({ message, requestId, status: response.status })
+        toast.error(
+          requestId ? `${message} (ID: ${requestId})` : message
+        )
+        return
+      }
+      setApiError(null)
+
       setTargetProgress(70)
       await waitForProgress(70)
 
@@ -132,11 +173,15 @@ export default function Home() {
       setCurrentStep('searching')
       setTargetProgress(80)
 
+      const fallbackIngredient = tCommon('ingredientFallback')
       const matchedIngredient =
         data?.ingredient?.name ??
         data?.ingredientName ??
         data?.gemini?.ingredientName ??
-        data?.gemini?.alternatives?.[0]
+        data?.gemini?.alternatives?.[0] ??
+        (Array.isArray(data?.recipes) && data.recipes.length > 0
+          ? fallbackIngredient
+          : undefined)
 
       if (!matchedIngredient) {
         toast.error(tHome('toasts.missingResult'))
@@ -188,6 +233,12 @@ export default function Home() {
       if (typeof geminiConfidence === 'number') {
         searchParams.set('confidence', geminiConfidence.toString())
       }
+      if (typeof data?.ingredientId === 'number') {
+        searchParams.set('ingredientId', data.ingredientId.toString())
+      }
+      if (typeof data?.generationPending === 'boolean') {
+        searchParams.set('generationPending', data.generationPending ? '1' : '0')
+      }
       if (hints) {
         searchParams.set('hints', hints)
       }
@@ -210,7 +261,9 @@ export default function Home() {
       router.push(targetPath)
     } catch (error) {
       console.error('Error:', error)
-      toast.error(tHome('toasts.genericError'))
+      const message = tHome('toasts.genericError')
+      setApiError({ message })
+      toast.error(message)
     } finally {
       setIsLoading(false)
       setUploadProgress(0)
@@ -267,7 +320,40 @@ export default function Home() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
       <ClientErrorNotice />
-      <Toaster position="top-center" />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          success: {
+            duration: 5000,
+            style: {
+              background: '#10B981',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#10B981',
+            },
+          },
+          error: {
+            duration: 6000,
+            style: {
+              background: '#EF4444',
+              color: '#fff',
+              padding: '16px',
+              fontSize: '16px',
+              fontWeight: '500',
+            },
+            iconTheme: {
+              primary: '#fff',
+              secondary: '#EF4444',
+            },
+          },
+        }}
+      />
       
       {isLoading && (
         <UploadProgress progress={uploadProgress} currentStep={currentStep} />
@@ -311,6 +397,17 @@ export default function Home() {
           </div>
 
           <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+          {apiError && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <p className="font-semibold">{apiError.message}</p>
+              {typeof apiError.status === 'number' && (
+                <p>HTTP {apiError.status}</p>
+              )}
+              {apiError.requestId && (
+                <p>Request ID: {apiError.requestId}</p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2 text-center">
             <Button

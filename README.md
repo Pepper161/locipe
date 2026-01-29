@@ -1,4 +1,19 @@
 # Locipe (Local + Recipe)
+## Environment Variables (Required)
+- `DATABASE_URL` (Prisma schema connection string)
+- `GOOGLE_GEMINI_API_KEY` (ingredient identification + draft generation)
+
+## Environment Variables (Optional)
+- `locipe_POSTGRES_URL_NON_POOLING` (direct DB connection)
+- `GEMINI_MODEL` (defaults to `gemini-2.5-flash`)
+- `IMAGEN_MODEL` (defaults to `gemini-2.5-flash-image`)
+- `IMAGEN_FALLBACK_MODEL` (optional fallback)
+- `IMAGEN_API_KEY` (falls back to `GOOGLE_GEMINI_API_KEY` if empty)
+- `BLOB_READ_WRITE_TOKEN` (missing -> placeholder image URL)
+- `GOOGLE_MAPS_API_KEY` (supermarket search)
+- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (map rendering)
+- `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` (optional map styling)
+- `PRISMA_MIGRATE_SKIP_SHADOW_DATABASE` / `SHADOW_DATABASE_URL` (migrate options)
 
 海外移住者向けに、見慣れない食材の写真を撮るとローカル料理のレシピを提案してくれるアプリ
 
@@ -113,6 +128,9 @@ npx prisma studio
 
 # Prismaマイグレーション
 npx prisma migrate dev
+
+# Reset database (drops and re-seeds)
+npx prisma migrate reset
 ```
 
 ## 🌐 多言語対応
