@@ -188,6 +188,12 @@ export default function Home() {
       if (typeof geminiConfidence === 'number') {
         searchParams.set('confidence', geminiConfidence.toString())
       }
+      if (typeof data?.ingredient?.id === 'number') {
+        searchParams.set('ingredientId', data.ingredient.id.toString())
+      }
+      if (recipes.length < 4) {
+        searchParams.set('generationPending', '1')
+      }
       if (hints) {
         searchParams.set('hints', hints)
       }

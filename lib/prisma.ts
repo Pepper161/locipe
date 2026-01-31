@@ -10,16 +10,29 @@ const globalForPrisma = globalThis as unknown as {
 // Create PostgreSQL connection pool for Prisma 7
 if (!globalForPrisma.pool) {
   const { Pool } = pg
-  const connectionString = process.env.locipe_POSTGRES_URL_NON_POOLING
+  const connectionString =
+    process.env.locipe_POSTGRES_URL_POOLING ??
+    process.env.locipe_POSTGRES_URL_NON_POOLING ??
+    process.env.DATABASE_URL
+
   if (connectionString) {
     const url = new URL(connectionString)
+    const sslMode = url.searchParams.get('sslmode')
+    const useSsl =
+      (sslMode && sslMode !== 'disable') ||
+      url.hostname.endsWith('supabase.co') ||
+      url.hostname.endsWith('supabase.net')
+
     globalForPrisma.pool = new Pool({
       host: url.hostname,
       port: parseInt(url.port),
       user: url.username,
       password: url.password,
       database: url.pathname.slice(1),
-      ssl: { rejectUnauthorized: false },
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+      max: 3,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 5000,
     })
   }
 }

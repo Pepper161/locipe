@@ -4,8 +4,8 @@ import { getTranslations } from 'next-intl/server'
 import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
-import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { ensureLocale } from '@/lib/request-locale'
+import { ResultsRecipesClient } from '@/components/results-recipes-client'
 
 type SearchParamsInit = Record<string, string | string[] | undefined>
 
@@ -51,14 +51,6 @@ function collectQueryTerms(params?: SearchParamsInit): string[] {
   return Array.from(terms)
 }
 
-function renderSpiceIcons(level: number) {
-  if (!Number.isFinite(level) || level <= 0) {
-    return '🌿'
-  }
-  const capped = Math.min(level, 5)
-  return '🌶'.repeat(capped)
-}
-
 export default async function ResultsPage({
   params,
   searchParams,
@@ -80,9 +72,7 @@ export default async function ResultsPage({
   const candidateTerms = collectQueryTerms(resolvedParams)
   const hasQuery = candidateTerms.length > 0
 
-  const { recipes, ingredients } = hasQuery
-    ? await findRecipesByIngredientTerms(candidateTerms, 4, locale)
-    : { recipes: [], ingredients: [] }
+  const ingredients: Array<{ name?: string }> = []
 
   const fallbackIngredient = tCommon('ingredientFallback')
   const ingredientJa = getFirstParam(resolvedParams?.ingredientJa)
@@ -114,6 +104,17 @@ export default async function ResultsPage({
     ingredients[0]?.name ?? candidateTerms[0] ?? fallbackIngredient
   const primaryDisplayIngredient =
     locale === 'ja' ? ingredientJa ?? baseIngredientName : baseIngredientName
+
+  const ingredientIdRaw = getFirstParam(resolvedParams?.ingredientId)
+  const ingredientId = Number.isFinite(Number(ingredientIdRaw))
+    ? Number(ingredientIdRaw)
+    : null
+  const generationRequestIdRaw = getFirstParam(resolvedParams?.generationRequestId)
+  const generationRequestId = Number.isFinite(Number(generationRequestIdRaw))
+    ? Number(generationRequestIdRaw)
+    : null
+  const generationPending =
+    getFirstParam(resolvedParams?.generationPending) === '1'
 
   let secondaryDisplayIngredient: string | null = null
   if (locale === 'ja') {
@@ -262,68 +263,15 @@ export default async function ResultsPage({
           </section>
         )}
 
-        {recipes.length === 0 ? (
-          <div className="py-12 text-center">
-            <p className="text-lg" style={{ color: '#666' }}>
-              {t('noRecipes')}
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {recipes.map((recipe) => (
-              <Link key={recipe.id} href={`/recipes/${recipe.id}`} className="group block">
-                <article
-                  className="overflow-hidden rounded-2xl transition-all group-hover:shadow-lg"
-                  style={{ backgroundColor: '#FFF' }}
-                >
-                  <div className="relative h-48 w-full bg-gray-100">
-                    {recipe.imageUrl ? (
-                      <Image
-                        src={recipe.imageUrl}
-                        alt={recipe.name}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      />
-                    ) : (
-                      <div
-                        className="flex h-full w-full items-center justify-center text-sm"
-                        style={{ color: '#999' }}
-                      >
-                        {tCommon('imagePlaceholder')}
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2
-                        className="line-clamp-2 text-base font-bold"
-                        style={{ color: '#2C2C2C' }}
-                      >
-                        {recipe.name}
-                      </h2>
-                      <span className="text-sm">
-                        {renderSpiceIcons(recipe.spiceLevel)}
-                      </span>
-                    </div>
-                    {recipe.description && (
-                      <p className="text-sm line-clamp-2" style={{ color: '#666' }}>
-                        {recipe.description}
-                      </p>
-                    )}
-                    <div className="text-xs" style={{ color: '#999' }}>
-                      {recipe.region && (
-                        <span>
-                          {tCommon('regionLabel', { region: recipe.region })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              </Link>
-            ))}
-          </div>
-        )}
+        <ResultsRecipesClient
+          ingredientId={ingredientId}
+          generationRequestId={generationRequestId}
+          generationPending={generationPending}
+          locale={locale}
+          hasQuery={hasQuery}
+          generateIngredientName={primaryEnglish ?? baseIngredientName}
+          userHints={userHints}
+        />
 
         <div className="flex justify-center pt-4">
           <Button

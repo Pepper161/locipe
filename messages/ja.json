@@ -44,7 +44,7 @@
   },
   "results": {
     "title": "{ingredient}のレシピ候補",
-    "querySubtitle": "最大4件までのおすすめレシピを表示します。",
+    "querySubtitle": "最新20件までのおすすめレシピを表示します。",
     "emptySubtitle": "まずはトップページから食材の写真をアップロードしてください。",
     "detectedLabel": "検知した食材",
     "identifiedName": "識別名: {name}",
@@ -52,6 +52,26 @@
     "alternativesLabel": "他に考えられる名称",
     "userHintsLabel": "入力したヒント",
     "noRecipes": "この食材を使ったレシピはまだ登録されていません",
+    "generationPending": "生成中（数秒おきに自動更新します）",
+    "generationProgress": "追加レシピ生成中（{current}/{target}）",
+    "generationTimeout": "生成が完了しませんでした。更新してください。",
+    "generationRetry": "再試行する",
+    "generationGhostTitle": "追加レシピを作っています",
+    "generationGhostSubtitle": "完成したら、この枠に自動で追加されます",
+    "generationGhostBadge": "{current}/{target}（あと{remaining}件）",
+    "generationGhostLines": [
+      "香りのヒントを集めています",
+      "食べ合わせを検討中です",
+      "地元の作り方を参照しています",
+      "味のバランスを整えています"
+    ],
+    "loadMore": "さらに読み込む",
+    "loadMoreLoading": "読み込み中...",
+    "generateMore": "レシピを追加生成",
+    "generateMoreLoading": "生成中...",
+    "generateMoreQueued": "レシピの生成を開始しました。",
+    "generateMoreError": "レシピ生成に失敗しました。",
+    "generateMoreMissing": "食材情報が見つかりません。",
     "cta": "別の食材を探す"
   },
   "recipesList": {
