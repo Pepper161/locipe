@@ -29,6 +29,7 @@ type ResultsRecipesClientProps = {
   hasQuery: boolean
   generateIngredientName?: string | null
   userHints?: string | null
+  locale: 'en' | 'ja'
 }
 
 function renderSpiceIcons(level: number) {
@@ -76,11 +77,12 @@ export function ResultsRecipesClient({
   hasQuery,
   generateIngredientName,
   userHints,
+  locale,
 }: ResultsRecipesClientProps) {
   const t = useTranslations('results')
   const tCommon = useTranslations('common')
   const shouldPoll = Boolean(
-    generationRequestId && (generationPending || initialIsGenerating)
+    generationRequestId && (generationPending || initialIsGenerating || isGenerating)
   )
   const [recipes, setRecipes] = useState<LocalizedRecipe[]>(initialRecipes)
   const [currentCount, setCurrentCount] = useState<number>(
@@ -90,6 +92,7 @@ export function ResultsRecipesClient({
   )
   const [targetCount, setTargetCount] = useState<number>(initialTargetCount)
   const [isGenerating, setIsGenerating] = useState<boolean>(initialIsGenerating)
+  const [manualTargetCount, setManualTargetCount] = useState<number | null>(null)
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [warnOnLeave, setWarnOnLeave] = useState(false)
@@ -121,6 +124,7 @@ export function ResultsRecipesClient({
       if (ingredientId) {
         params.set('ingredientId', String(ingredientId))
       }
+      params.set('locale', locale)
       if (cursor) {
         params.set('cursor', cursor)
       }
@@ -139,7 +143,7 @@ export function ResultsRecipesClient({
       }
       return payload
     },
-    [generationRequestId, ingredientId]
+    [generationRequestId, ingredientId, locale]
   )
 
   const ghostCopy: GhostCopy = {
@@ -151,10 +155,14 @@ export function ResultsRecipesClient({
     ghostCopy.lines.length > 0
       ? ghostCopy.lines[ghostLineIndex % ghostCopy.lines.length]
       : ''
-  const remainingCount = Math.max(0, targetCount - currentCount)
+  const effectiveTargetCount = Math.max(
+    targetCount,
+    manualTargetCount ?? 0
+  )
+  const remainingCount = Math.max(0, effectiveTargetCount - currentCount)
   const placeholderCount =
-    isGenerating && pollState === 'pending' && currentCount < targetCount
-      ? Math.max(0, Math.min(remainingCount, targetCount))
+    isGenerating && pollState === 'pending' && currentCount < effectiveTargetCount
+      ? Math.max(0, Math.min(remainingCount, effectiveTargetCount))
       : 0
 
   const placeholders = Array.from({ length: placeholderCount }, (_, index) => (
@@ -168,8 +176,8 @@ export function ResultsRecipesClient({
         style={{ backgroundColor: '#F5EFE6', color: '#5C5040' }}
       >
         {t('generationGhostBadge', {
-          current: Math.min(currentCount, targetCount),
-          target: targetCount,
+          current: Math.min(currentCount, effectiveTargetCount),
+          target: effectiveTargetCount,
           remaining: remainingCount,
         })}
       </div>
@@ -311,8 +319,14 @@ export function ResultsRecipesClient({
       })
       setLiveMessage(null)
     }, 600)
+    if (
+      manualTargetCount !== null &&
+      recipes.length >= manualTargetCount
+    ) {
+      setManualTargetCount(null)
+    }
     return () => clearTimeout(timer)
-  }, [recipes, t])
+  }, [recipes, t, manualTargetCount])
 
   useEffect(() => {
     if (recipes.length === 0) {
@@ -496,8 +510,8 @@ export function ResultsRecipesClient({
           {isGenerating
             ? currentCount < targetCount
               ? t('generationProgress', {
-                  current: Math.min(currentCount, targetCount),
-                  target: targetCount,
+                  current: Math.min(currentCount, effectiveTargetCount),
+                  target: effectiveTargetCount,
                 })
               : t('generationPending')
             : t('generationPending')}
@@ -519,8 +533,8 @@ export function ResultsRecipesClient({
               ? isGenerating
                 ? currentCount < targetCount
                   ? t('generationProgress', {
-                      current: Math.min(currentCount, targetCount),
-                      target: targetCount,
+                      current: Math.min(currentCount, effectiveTargetCount),
+                      target: effectiveTargetCount,
                     })
                   : t('generationPending')
                 : t('generationPending')
@@ -650,6 +664,9 @@ export function ResultsRecipesClient({
             excludeRecipeIds={recipes.map((recipe) => recipe.id)}
             onTriggered={() => {
               setIsGenerating(true)
+              setManualTargetCount(
+                Math.max(currentCount + 1, effectiveTargetCount)
+              )
               setWarnOnLeave(true)
               setTimeout(() => setWarnOnLeave(false), 30000)
               if (pollState !== 'pending') {

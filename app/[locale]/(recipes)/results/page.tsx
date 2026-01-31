@@ -300,6 +300,7 @@ export default async function ResultsPage({
           hasQuery={hasQuery}
           generateIngredientName={generateIngredientName}
           userHints={userHints}
+          locale={locale}
         />
 
         <div className="flex justify-center pt-4">
