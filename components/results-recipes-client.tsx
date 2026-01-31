@@ -81,9 +81,6 @@ export function ResultsRecipesClient({
 }: ResultsRecipesClientProps) {
   const t = useTranslations('results')
   const tCommon = useTranslations('common')
-  const shouldPoll = Boolean(
-    generationRequestId && (generationPending || initialIsGenerating || isGenerating)
-  )
   const [recipes, setRecipes] = useState<LocalizedRecipe[]>(initialRecipes)
   const [currentCount, setCurrentCount] = useState<number>(
     Number.isFinite(initialCurrentCount)
@@ -93,6 +90,9 @@ export function ResultsRecipesClient({
   const [targetCount, setTargetCount] = useState<number>(initialTargetCount)
   const [isGenerating, setIsGenerating] = useState<boolean>(initialIsGenerating)
   const [manualTargetCount, setManualTargetCount] = useState<number | null>(null)
+  const shouldPoll = Boolean(
+    generationRequestId && (generationPending || initialIsGenerating || isGenerating)
+  )
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [warnOnLeave, setWarnOnLeave] = useState(false)
