@@ -66,6 +66,13 @@ function repairMojibake(value?: string | null): string | undefined {
   return JAPANESE_CHAR_PATTERN.test(repaired) ? repaired : value
 }
 
+function normalizeJapaneseIngredientName(
+  value?: string | null
+): string | undefined {
+  if (!value) return undefined
+  return value.replace(/連根/g, '蓮根')
+}
+
 function expandTermVariants(value: string): string[] {
   const variants = new Set<string>()
   const trimmed = value.trim()
@@ -104,7 +111,7 @@ function expandTermVariants(value: string): string[] {
     register(lower.slice(0, -1))
   }
 
-  const tokens = trimmed.split(/[\s,/]+/).map((token) => token.trim()).filter(Boolean)
+  const tokens = trimmed.split(/[,/]+/).map((token) => token.trim()).filter(Boolean)
   if (tokens.length > 1) {
     tokens.forEach((token) => {
       register(token)
@@ -531,11 +538,13 @@ CRITICAL:
     }
 
     const repairedAlternatives = ingredientData.alternatives?.map((alt) =>
-      repairMojibake(alt) ?? alt
+      normalizeJapaneseIngredientName(repairMojibake(alt) ?? alt) ?? alt
     )
     const repairedIngredientData: GeminiIngredientResponse = {
       ...ingredientData,
-      ingredientNameJa: repairMojibake(ingredientData.ingredientNameJa),
+      ingredientNameJa: normalizeJapaneseIngredientName(
+        repairMojibake(ingredientData.ingredientNameJa)
+      ),
       descriptionJa: repairMojibake(ingredientData.descriptionJa),
       alternatives: repairedAlternatives,
     }
@@ -543,11 +552,11 @@ CRITICAL:
     const localizedDescription =
       isJapaneseLocale
         ? repairedIngredientData.descriptionJa ??
-          repairedIngredientData.descriptionEn ??
-          repairedIngredientData.description
+        repairedIngredientData.descriptionEn ??
+        repairedIngredientData.description
         : repairedIngredientData.descriptionEn ??
-          repairedIngredientData.descriptionJa ??
-          repairedIngredientData.description
+        repairedIngredientData.descriptionJa ??
+        repairedIngredientData.description
 
     const normalizedGeminiData: GeminiIngredientResponse = {
       ...repairedIngredientData,
@@ -756,6 +765,5 @@ CRITICAL:
     console.info('[identify-ingredient] request finished', { ms: requestMs })
   }
 }
-
 
 
