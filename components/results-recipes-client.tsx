@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Loader2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
 import { Link } from '@/i18n/navigation'
 import { GenerateMoreRecipesButton } from '@/components/generate-more-recipes-button'
-import type { LocalizedRecipe, SupportedLocale } from '@/lib/types'
+import type { LocalizedRecipe } from '@/lib/types'
 
 type PollState = 'idle' | 'pending' | 'done' | 'timeout'
 
@@ -22,7 +22,10 @@ type ResultsRecipesClientProps = {
   ingredientId?: number | null
   generationRequestId?: number | null
   generationPending?: boolean
-  locale: SupportedLocale
+  initialNextCursor?: string | null
+  initialIsGenerating?: boolean
+  initialCurrentCount?: number
+  initialTargetCount?: number
   hasQuery: boolean
   generateIngredientName?: string | null
   userHints?: string | null
@@ -66,18 +69,30 @@ export function ResultsRecipesClient({
   ingredientId,
   generationRequestId,
   generationPending = false,
-  locale,
+  initialNextCursor = null,
+  initialIsGenerating = generationPending,
+  initialCurrentCount,
+  initialTargetCount = 4,
   hasQuery,
   generateIngredientName,
   userHints,
 }: ResultsRecipesClientProps) {
   const t = useTranslations('results')
   const tCommon = useTranslations('common')
-  const shouldPoll = Boolean(generationPending && ingredientId)
+  const shouldPoll = Boolean(
+    generationRequestId && (generationPending || initialIsGenerating)
+  )
   const [recipes, setRecipes] = useState<LocalizedRecipe[]>(initialRecipes)
-  const [currentCount, setCurrentCount] = useState<number>(initialRecipes.length)
-  const [targetCount, setTargetCount] = useState<number>(4)
-  const [isGenerating, setIsGenerating] = useState<boolean>(generationPending)
+  const [currentCount, setCurrentCount] = useState<number>(
+    Number.isFinite(initialCurrentCount)
+      ? Number(initialCurrentCount)
+      : initialRecipes.length
+  )
+  const [targetCount, setTargetCount] = useState<number>(initialTargetCount)
+  const [isGenerating, setIsGenerating] = useState<boolean>(initialIsGenerating)
+  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [warnOnLeave, setWarnOnLeave] = useState(false)
   const [ghostLineIndex, setGhostLineIndex] = useState(0)
   const [liveMessage, setLiveMessage] = useState<string | null>(null)
   const [justAddedIds, setJustAddedIds] = useState<Set<number | string>>(
@@ -93,7 +108,39 @@ export function ResultsRecipesClient({
   const seenRecipeIdsRef = useRef<Set<number | string>>(
     new Set(initialRecipes.map((recipe) => recipe.id))
   )
+  const hasLoadedMoreRef = useRef(false)
   const prefetchedImageIdsRef = useRef<Set<number | string>>(new Set())
+
+  const fetchPage = useCallback(
+    async (cursor?: string | null) => {
+      if (!generationRequestId) return null
+      const params = new URLSearchParams({
+        generationRequestId: String(generationRequestId),
+        limit: '20',
+      })
+      if (ingredientId) {
+        params.set('ingredientId', String(ingredientId))
+      }
+      if (cursor) {
+        params.set('cursor', cursor)
+      }
+      const response = await fetch(`/api/recipes?${params.toString()}`, {
+        cache: 'no-store',
+      })
+      if (!response.ok) {
+        return null
+      }
+      const payload = (await response.json()) as {
+        recipes?: LocalizedRecipe[]
+        nextCursor?: string | null
+        currentCount?: number
+        targetCount?: number
+        isGenerating?: boolean
+      }
+      return payload
+    },
+    [generationRequestId, ingredientId]
+  )
 
   const ghostCopy: GhostCopy = {
     title: t('generationGhostTitle'),
@@ -106,7 +153,7 @@ export function ResultsRecipesClient({
       : ''
   const remainingCount = Math.max(0, targetCount - currentCount)
   const placeholderCount =
-    isGenerating && pollState === 'pending'
+    isGenerating && pollState === 'pending' && currentCount < targetCount
       ? Math.max(0, Math.min(remainingCount, targetCount))
       : 0
 
@@ -146,6 +193,83 @@ export function ResultsRecipesClient({
   useEffect(() => {
     recipesRef.current = recipes
   }, [recipes])
+
+  useEffect(() => {
+    if (!generationRequestId) {
+      return
+    }
+    let cancelled = false
+    const run = async () => {
+      const payload = await fetchPage(null)
+      if (!payload || cancelled) return
+      const nextRecipes = Array.isArray(payload.recipes) ? payload.recipes : []
+      setRecipes(nextRecipes)
+      setNextCursor(payload.nextCursor ?? null)
+      if (Number.isFinite(payload.currentCount)) {
+        setCurrentCount(Number(payload.currentCount))
+      }
+      if (Number.isFinite(payload.targetCount)) {
+        setTargetCount(Number(payload.targetCount))
+      }
+      if (typeof payload.isGenerating === 'boolean') {
+        setIsGenerating(payload.isGenerating)
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [generationRequestId, fetchPage])
+
+  useEffect(() => {
+    if (!generationRequestId) return
+    const refresh = async () => {
+      const payload = await fetchPage(null)
+      if (!payload) return
+      const nextRecipes = Array.isArray(payload.recipes) ? payload.recipes : []
+      if (nextRecipes.length > 0) {
+        setRecipes(nextRecipes)
+      }
+      if (!hasLoadedMoreRef.current) {
+        setNextCursor(payload.nextCursor ?? null)
+      }
+      if (Number.isFinite(payload.currentCount)) {
+        setCurrentCount(Number(payload.currentCount))
+      }
+      if (Number.isFinite(payload.targetCount)) {
+        setTargetCount(Number(payload.targetCount))
+      }
+      if (typeof payload.isGenerating === 'boolean') {
+        setIsGenerating(payload.isGenerating)
+      }
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refresh()
+      }
+    }
+    const handleFocus = () => {
+      void refresh()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('focus', handleFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('focus', handleFocus)
+    }
+  }, [generationRequestId, fetchPage])
+
+  useEffect(() => {
+    if (!warnOnLeave) return
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => {
+      window.removeEventListener('beforeunload', handler)
+    }
+  }, [warnOnLeave])
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -237,7 +361,6 @@ export function ResultsRecipesClient({
     let cancelled = false
     let attempts = 0
     let timer: NodeJS.Timeout | null = null
-    let controller: AbortController | null = null
     lastFetchedLengthRef.current = initialRecipes.length
 
     const stopPolling = (state: PollState) => {
@@ -257,32 +380,18 @@ export function ResultsRecipesClient({
     const runPoll = async () => {
       if (cancelled) return
       attempts += 1
-      controller = new AbortController()
       try {
-        const params = new URLSearchParams({
-          ingredientId: String(ingredientId),
-          locale,
-        })
-        if (generationRequestId) {
-          params.set('generationRequestId', String(generationRequestId))
-        }
-        const response = await fetch(`/api/recipes?${params.toString()}`, {
-          signal: controller.signal,
-          cache: 'no-store',
-        })
-        if (!response.ok) {
+        const payload = await fetchPage(null)
+        if (!payload) {
           scheduleNext()
           return
-        }
-        const payload = (await response.json()) as {
-          recipes?: LocalizedRecipe[]
-          currentCount?: number
-          targetCount?: number
-          isGenerating?: boolean
         }
         const nextRecipes = Array.isArray(payload?.recipes)
           ? payload.recipes
           : []
+        if (!hasLoadedMoreRef.current) {
+          setNextCursor(payload?.nextCursor ?? null)
+        }
         if (Number.isFinite(payload?.currentCount)) {
           setCurrentCount(Number(payload.currentCount))
         }
@@ -292,8 +401,6 @@ export function ResultsRecipesClient({
         if (typeof payload?.isGenerating === 'boolean') {
           setIsGenerating(payload.isGenerating)
         }
-        const prevFetchedLength = lastFetchedLengthRef.current
-        const fetchedIncreased = nextRecipes.length > prevFetchedLength
         lastFetchedLengthRef.current = nextRecipes.length
 
         if (nextRecipes.length > 0) {
@@ -317,8 +424,7 @@ export function ResultsRecipesClient({
             ? payload.isGenerating
             : isGenerating
         if (
-          resolvedCount >= resolvedTarget ||
-          nextRecipes.length >= resolvedTarget ||
+          (resolvedCount >= resolvedTarget && !resolvedIsGenerating) ||
           (nextRecipes.length > 0 && resolvedIsGenerating === false)
         ) {
           stopPolling('done')
@@ -340,21 +446,60 @@ export function ResultsRecipesClient({
       if (timer) {
         clearTimeout(timer)
       }
-      if (controller) {
-        controller.abort()
-      }
     }
-  }, [shouldPoll, ingredientId, generationRequestId, locale, initialRecipes.length, retryKey, targetCount])
+  }, [
+    shouldPoll,
+    generationRequestId,
+    initialRecipes.length,
+    retryKey,
+    targetCount,
+    isGenerating,
+    fetchPage,
+  ])
+
+  const handleLoadMore = async () => {
+    if (!generationRequestId || !nextCursor || isLoadingMore) return
+    setIsLoadingMore(true)
+    hasLoadedMoreRef.current = true
+    try {
+      const payload = await fetchPage(nextCursor)
+      if (!payload) return
+      const newRecipes = Array.isArray(payload?.recipes) ? payload.recipes : []
+      setNextCursor(payload?.nextCursor ?? null)
+      if (Number.isFinite(payload?.currentCount)) {
+        setCurrentCount(Number(payload.currentCount))
+      }
+      if (Number.isFinite(payload?.targetCount)) {
+        setTargetCount(Number(payload.targetCount))
+      }
+      if (typeof payload?.isGenerating === 'boolean') {
+        setIsGenerating(payload.isGenerating)
+      }
+      if (newRecipes.length > 0) {
+        setRecipes((prev) => {
+          const existingIds = new Set(prev.map((recipe) => recipe.id))
+          const unique = newRecipes.filter((recipe) => !existingIds.has(recipe.id))
+          return unique.length > 0 ? [...prev, ...unique] : prev
+        })
+      }
+    } catch (error) {
+      console.error('load more recipes failed', error)
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }
 
   return (
     <>
       {pollState === 'pending' && (
         <p className="text-xs" style={{ color: '#999' }} aria-live="polite">
           {isGenerating
-            ? t('generationProgress', {
-                current: Math.min(currentCount, targetCount),
-                target: targetCount,
-              })
+            ? currentCount < targetCount
+              ? t('generationProgress', {
+                  current: Math.min(currentCount, targetCount),
+                  target: targetCount,
+                })
+              : t('generationPending')
             : t('generationPending')}
         </p>
       )}
@@ -372,10 +517,12 @@ export function ResultsRecipesClient({
           <p className="text-lg" style={{ color: '#666' }}>
             {pollState === 'pending'
               ? isGenerating
-                ? t('generationProgress', {
-                    current: Math.min(currentCount, targetCount),
-                    target: targetCount,
-                  })
+                ? currentCount < targetCount
+                  ? t('generationProgress', {
+                      current: Math.min(currentCount, targetCount),
+                      target: targetCount,
+                    })
+                  : t('generationPending')
                 : t('generationPending')
               : pollState === 'timeout'
                 ? t('generationTimeout')
@@ -476,21 +623,39 @@ export function ResultsRecipesClient({
         </div>
       )}
 
+      {nextCursor && (
+        <div className="flex justify-center pt-4">
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            disabled={isLoadingMore}
+            className="rounded-xl border px-4 py-2 text-sm transition-opacity"
+            style={{
+              borderColor: '#F0E7DA',
+              color: '#5C5040',
+              backgroundColor: '#FFF',
+              opacity: isLoadingMore ? 0.6 : 1,
+            }}
+          >
+            {isLoadingMore ? t('loadMoreLoading') : t('loadMore')}
+          </button>
+        </div>
+      )}
+
       {hasQuery && generateIngredientName && (
         <div className="flex justify-center">
           <GenerateMoreRecipesButton
             ingredientName={generateIngredientName}
             hints={userHints}
             excludeRecipeIds={recipes.map((recipe) => recipe.id)}
-            locale={locale}
-            onGenerated={(recipe) => {
-              setRecipes((prev) => {
-                if (prev.some((item) => item.id === recipe.id)) {
-                  return prev
-                }
-                return [recipe, ...prev]
-              })
-              setCurrentCount((prev) => prev + 1)
+            onTriggered={() => {
+              setIsGenerating(true)
+              setWarnOnLeave(true)
+              setTimeout(() => setWarnOnLeave(false), 30000)
+              if (pollState !== 'pending') {
+                setPollState('pending')
+                setRetryKey((value) => value + 1)
+              }
             }}
           />
         </div>

@@ -1,33 +1,29 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
-import type { LocalizedRecipe, SupportedLocale } from '@/lib/types'
 
 type Props = {
   ingredientName: string
   hints?: string | null
   excludeRecipeIds?: number[]
-  locale: SupportedLocale
-  onGenerated?: (recipe: LocalizedRecipe) => void
+  onTriggered?: () => void
 }
 
 export function GenerateMoreRecipesButton({
   ingredientName,
   hints,
   excludeRecipeIds,
-  locale,
-  onGenerated,
+  onTriggered,
 }: Props) {
   const t = useTranslations('results')
-  const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
 
   type GeneratePayload = {
-    recipeId?: number | null
+    jobId?: number | null
+    status?: string | null
     error?: { message?: string; requestId?: string }
   } | null
 
@@ -61,20 +57,8 @@ export function GenerateMoreRecipesButton({
         toast.error(requestId ? `${message} (ID: ${requestId})` : message)
         return
       }
-      toast.success(t('generateMoreSuccess'))
-      if (payload?.recipeId && onGenerated) {
-        const detail = await fetch(
-          `/api/recipes/${payload.recipeId}?locale=${encodeURIComponent(locale)}`
-        )
-        if (detail.ok) {
-          const data = await detail.json()
-          if (data?.recipe) {
-            onGenerated(data.recipe as LocalizedRecipe)
-            return
-          }
-        }
-      }
-      router.refresh()
+      toast.success(t('generateMoreQueued'))
+      onTriggered?.()
     } catch (error) {
       console.error('generate more recipes failed', error)
       toast.error(t('generateMoreError'))

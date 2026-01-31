@@ -56,7 +56,7 @@
   },
   "results": {
     "title": "Recipe ideas for {ingredient}",
-    "querySubtitle": "Showing up to four recommended recipes.",
+    "querySubtitle": "Showing up to the latest 20 recipes.",
     "emptySubtitle": "Upload an ingredient photo on the home page to see suggestions.",
     "detectedLabel": "Detected ingredient",
     "identifiedName": "Identified name: {name}",
@@ -64,7 +64,7 @@
     "alternativesLabel": "Other possible names",
     "userHintsLabel": "Hints you entered",
     "noRecipes": "No recipes yet for this ingredient. Try a different photo or generate one.",
-    "generationPending": "Generating recipes (auto-refresh up to 40 seconds).",
+    "generationPending": "Generating recipes (auto-refreshing in a few seconds).",
     "generationProgress": "Generating more recipes ({current}/{target})",
     "generationTimeout": "Generation did not finish. Please refresh.",
     "generationRetry": "Retry",
@@ -78,10 +78,13 @@
       "Tuning the spice level..."
     ],
     "generationAddedAria": "Added {count} recipe(s), total {total}.",
+    "loadMore": "Load more",
+    "loadMoreLoading": "Loading...",
     "cta": "Find another ingredient",
     "generateMore": "Generate another recipe",
     "generateMoreLoading": "Generating...",
     "generateMoreSuccess": "Generated one more recipe.",
+    "generateMoreQueued": "Recipe generation started.",
     "generateMoreError": "Failed to generate a recipe.",
     "generateMoreMissing": "Ingredient information is missing."
   },
