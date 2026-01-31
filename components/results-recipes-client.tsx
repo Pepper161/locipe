@@ -247,6 +247,12 @@ export function ResultsRecipesClient({
     }
   }, [generationPending])
 
+  useEffect(() => {
+    if (generationRequestId) return
+    setInitialFetchDone(true)
+    setManualGenerating(false)
+  }, [generationRequestId])
+
 
   useEffect(() => {
     const nextId = generationRequestId ?? null
@@ -304,7 +310,8 @@ export function ResultsRecipesClient({
     manualTargetCount ?? 0
   )
   const remainingCount = Math.max(0, effectiveTargetCount - currentCount)
-  const shouldShowGenerating = isGenerating || manualGenerating
+  const shouldShowGenerating =
+    Boolean(generationRequestId) && (isGenerating || manualGenerating)
   const placeholderCount =
     shouldShowGenerating && pollState === 'pending' && currentCount < effectiveTargetCount
       ? Math.max(0, Math.min(remainingCount, effectiveTargetCount))
