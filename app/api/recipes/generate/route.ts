@@ -15,7 +15,7 @@ export const runtime = 'nodejs'
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const PROMPT_VERSION = 'v1'
-const MIN_INTERVAL_MS = 60 * 1000
+const MIN_INTERVAL_MS = 10 * 1000
 const DAILY_LIMIT = 5
 
 type ApiErrorCode = 'BAD_REQUEST' | 'AI_FAILED' | 'INTERNAL'
