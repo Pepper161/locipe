@@ -6,7 +6,6 @@ import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
 import { ResultsRecipesClient } from '@/components/results-recipes-client'
-import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { ensureLocale } from '@/lib/request-locale'
 
 type SearchParamsInit = Record<string, string | string[] | undefined>
@@ -76,9 +75,7 @@ export default async function ResultsPage({
   const candidateTerms = collectQueryTerms(resolvedParams)
   const hasQuery = candidateTerms.length > 0
 
-  const { recipes, ingredients } = hasQuery
-    ? await findRecipesByIngredientTerms(candidateTerms, 4, locale)
-    : { recipes: [], ingredients: [] }
+  const ingredients: Array<{ aliases?: string[]; name?: string; nameJa?: string }> = []
 
   const fallbackIngredient = tCommon('ingredientFallback')
   const ingredientJa = getFirstParam(resolvedParams?.ingredientJa)
@@ -88,9 +85,15 @@ export default async function ResultsPage({
   const descriptionEnParam = getFirstParam(resolvedParams?.descriptionEn)
   const generationPendingParam = getFirstParam(resolvedParams?.generationPending)
   const ingredientIdParam = Number(getFirstParam(resolvedParams?.ingredientId))
+  const generationRequestIdParam = Number(
+    getFirstParam(resolvedParams?.generationRequestId)
+  )
   const generationPending = generationPendingParam === '1'
   const ingredientId = Number.isFinite(ingredientIdParam)
     ? ingredientIdParam
+    : undefined
+  const generationRequestId = Number.isFinite(generationRequestIdParam)
+    ? generationRequestIdParam
     : undefined
   const detectionDescription =
     locale === 'ja'
@@ -148,6 +151,12 @@ export default async function ResultsPage({
     locale === 'ja'
       ? ingredientJa ?? primaryEnglish ?? baseIngredientName
       : primaryEnglish ?? baseIngredientName
+
+  const initialRecipes: [] = []
+  const initialNextCursor = null
+  const initialIsGenerating = generationPending
+  const initialCurrentCount = 0
+  const initialTargetCount = 4
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
@@ -280,13 +289,18 @@ export default async function ResultsPage({
         )}
 
         <ResultsRecipesClient
-          initialRecipes={recipes}
+          initialRecipes={initialRecipes}
           ingredientId={ingredientId}
+          generationRequestId={generationRequestId}
           generationPending={generationPending}
-          locale={locale}
+          initialNextCursor={initialNextCursor}
+          initialIsGenerating={initialIsGenerating}
+          initialCurrentCount={initialCurrentCount}
+          initialTargetCount={initialTargetCount}
           hasQuery={hasQuery}
           generateIngredientName={generateIngredientName}
           userHints={userHints}
+          locale={locale}
         />
 
         <div className="flex justify-center pt-4">

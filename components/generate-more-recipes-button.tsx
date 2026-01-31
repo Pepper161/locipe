@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
@@ -10,18 +9,23 @@ type Props = {
   ingredientName: string
   hints?: string | null
   excludeRecipeIds?: number[]
+  onTriggered?: () => void
 }
 
 export function GenerateMoreRecipesButton({
   ingredientName,
   hints,
   excludeRecipeIds,
+  onTriggered,
 }: Props) {
   const t = useTranslations('results')
-  const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
 
-  type GeneratePayload = { error?: { message?: string; requestId?: string } } | null
+  type GeneratePayload = {
+    jobId?: number | null
+    status?: string | null
+    error?: { message?: string; requestId?: string }
+  } | null
 
   const handleClick = async () => {
     if (!ingredientName) {
@@ -53,8 +57,8 @@ export function GenerateMoreRecipesButton({
         toast.error(requestId ? `${message} (ID: ${requestId})` : message)
         return
       }
-      toast.success(t('generateMoreSuccess'))
-      router.refresh()
+      toast.success(t('generateMoreQueued'))
+      onTriggered?.()
     } catch (error) {
       console.error('generate more recipes failed', error)
       toast.error(t('generateMoreError'))

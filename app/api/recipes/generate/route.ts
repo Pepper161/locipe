@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { randomUUID } from 'crypto'
 import { generateDraftRecipe } from '@/lib/ai/generateDraftRecipe'
@@ -9,16 +9,14 @@ import {
 } from '@/lib/ingredients'
 import { resolveRequestLocale } from '@/lib/request-locale'
 import type { RecipeWithIngredients } from '@/lib/types'
-import {
-  countRecipesByGenerationRequest,
-  findOrCreateGenerationRequest,
-} from '@/lib/generation-request'
 
 export const runtime = 'nodejs'
 
 const apiKey = process.env.GOOGLE_GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 const PROMPT_VERSION = 'v1'
+const MIN_INTERVAL_MS = 10 * 1000
+const DAILY_LIMIT = 5
 
 type ApiErrorCode = 'BAD_REQUEST' | 'AI_FAILED' | 'INTERNAL'
 
@@ -52,10 +50,7 @@ export async function POST(request: NextRequest) {
         'AI_FAILED',
         'Gemini APIキーが設定されていません。'
       )
-      return NextResponse.json(
-        errorPayload,
-        { status: 500 }
-      )
+      return NextResponse.json(errorPayload, { status: 500 })
     }
 
     const payload = (await request.json()) as {
@@ -71,109 +66,106 @@ export async function POST(request: NextRequest) {
         'BAD_REQUEST',
         '食材名が不正です。'
       )
-      return NextResponse.json(
-        errorPayload,
-        { status: 400 }
+      return NextResponse.json(errorPayload, { status: 400 })
+    }
+
+    const now = Date.now()
+    const lastAtRaw = request.cookies.get('__gen_last')?.value
+    const lastAt = lastAtRaw ? Number(lastAtRaw) : null
+    if (Number.isFinite(lastAt) && now - Number(lastAt) < MIN_INTERVAL_MS) {
+      const errorPayload = buildErrorPayload(
+        'BAD_REQUEST',
+        '連続での生成はできません。少し待ってから再試行してください。'
       )
+      return NextResponse.json(errorPayload, { status: 429 })
+    }
+
+    const today = new Date().toISOString().slice(0, 10)
+    const dailyRaw = request.cookies.get('__gen_daily')?.value ?? ''
+    const [storedDate, storedCountRaw] = dailyRaw.split(':')
+    const storedCount = Number(storedCountRaw)
+    const dailyCount =
+      storedDate === today && Number.isFinite(storedCount) ? storedCount : 0
+    if (dailyCount >= DAILY_LIMIT) {
+      const errorPayload = buildErrorPayload(
+        'BAD_REQUEST',
+        '本日の生成上限に達しました。'
+      )
+      return NextResponse.json(errorPayload, { status: 429 })
     }
 
     const excludeRecipeIds = Array.isArray(payload?.excludeRecipeIds)
       ? payload.excludeRecipeIds.filter((id) => Number.isFinite(id))
       : []
 
-    const locale = await resolveRequestLocale(request)
-    const existingRecipes = await fetchExistingRecipes(
-      ingredientName,
-      excludeRecipeIds
-    )
-    const ingredientIds = await fetchIngredientIds(ingredientName)
-    let generationBaseCount = existingRecipes.length
-    if (ingredientIds.length > 0) {
-      const requestStart = Date.now()
-      const request = await findOrCreateGenerationRequest({
-        ingredientIds,
-        locale,
-        region: null,
-        promptVersion: PROMPT_VERSION,
-        params: {
+    after(async () => {
+      try {
+        const locale = await resolveRequestLocale(request)
+        const existingRecipes = await fetchExistingRecipes(
           ingredientName,
-          hints: payload?.hints ?? null,
-          promptVersion: PROMPT_VERSION,
-        },
-      })
-      const requestCount = await countRecipesByGenerationRequest(request.id)
-      const legacyCount = await prisma.recipe.count({
-        where: {
-          generationIngredientId: { in: ingredientIds },
-          generationRequestId: null,
-        },
-      })
-      generationBaseCount = requestCount > 0 ? requestCount : legacyCount
-      console.info('[recipes-generate] generation request lookup', {
-        requestId: request.id,
-        requestCount,
-        legacyCount,
-        baseCount: generationBaseCount,
-        ms: Date.now() - requestStart,
-      })
-    }
+          excludeRecipeIds
+        )
+        const ingredientIds = await fetchIngredientIds(ingredientName)
+        if (existingRecipes.length >= 4 && !payload?.allowOverLimit) {
+          return
+        }
 
-    if (generationBaseCount >= 4 && !payload?.allowOverLimit) {
-      return NextResponse.json({ ok: true, recipeId: null, generated: false })
-    }
+        let draft =
+          (await generateDraftRecipe({
+            ingredientName,
+            hints: payload?.hints ?? null,
+            locationHint: 'No location data provided.',
+            locale,
+            promptVersion: PROMPT_VERSION,
+            ingredientIds,
+            apiKey,
+            model: geminiModel,
+            skipCache: true,
+            dedupeRecipes: existingRecipes,
+          })) ?? null
 
-    let draft =
-      (await generateDraftRecipe({
-        ingredientName,
-        hints: payload?.hints ?? null,
-        locationHint: 'No location data provided.',
-        locale,
-        promptVersion: PROMPT_VERSION,
-        ingredientIds,
-        apiKey,
-        model: geminiModel,
-        skipCache: true,
-        dedupeRecipes: existingRecipes,
-      })) ?? null
+        if (!draft) {
+          draft = await generateDraftRecipe({
+            ingredientName,
+            hints: payload?.hints ?? null,
+            locationHint: 'No location data provided.',
+            locale,
+            promptVersion: PROMPT_VERSION,
+            ingredientIds,
+            apiKey,
+            model: geminiModel,
+            skipCache: true,
+            allowLanguageFallback: true,
+            dedupeRecipes: existingRecipes,
+          })
+        }
+      } catch (error) {
+        console.error('[recipes-generate] background failed', error)
+      }
+    })
 
-    if (!draft) {
-      draft = await generateDraftRecipe({
-        ingredientName,
-        hints: payload?.hints ?? null,
-        locationHint: 'No location data provided.',
-        locale,
-        promptVersion: PROMPT_VERSION,
-        ingredientIds,
-        apiKey,
-        model: geminiModel,
-        skipCache: true,
-        allowLanguageFallback: true,
-        dedupeRecipes: existingRecipes,
-      })
-    }
-
-    if (!draft) {
-      const errorPayload = buildErrorPayload(
-        'AI_FAILED',
-        'レシピ生成に失敗しました。'
-      )
-      return NextResponse.json(
-        errorPayload,
-        { status: 502 }
-      )
-    }
-
-    return NextResponse.json({ ok: true, recipeId: draft.id, generated: true })
+    const response = NextResponse.json(
+      { ok: true, queued: true },
+      { status: 202 }
+    )
+    response.cookies.set('__gen_last', String(now), {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+    })
+    response.cookies.set('__gen_daily', `${today}:${dailyCount + 1}`, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+    })
+    return response
   } catch (error) {
     console.error('Generate recipe failed', error)
     const errorPayload = buildErrorPayload(
       'INTERNAL',
       'レシピ生成に失敗しました。'
     )
-    return NextResponse.json(
-      errorPayload,
-      { status: 500 }
-    )
+    return NextResponse.json(errorPayload, { status: 500 })
   }
 }
 
@@ -215,6 +207,7 @@ async function fetchExistingRecipes(
           },
         },
         { generationIngredientId: { in: ingredientIds } },
+        { generationRequestId: { not: null } },
       ],
     },
     include: {
@@ -227,15 +220,15 @@ async function fetchExistingRecipes(
               nameJa: true,
               aliases: true,
               imageUrl: true,
-                imageStatus: true,
-                imageError: true,
-                imageGeneratedAt: true,
+              imageStatus: true,
+              imageError: true,
+              imageGeneratedAt: true,
             },
           },
         },
       },
     },
-    orderBy: [{ updatedAt: 'desc' }],
+    orderBy: [{ createdAt: 'desc' }],
     take: 20,
   })
 }
