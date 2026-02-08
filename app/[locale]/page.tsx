@@ -216,13 +216,15 @@ export default function Home() {
       // Final push to 100%
       setTargetProgress(100)
       await waitForProgress(100)
-      await new Promise(resolve => setTimeout(resolve, 300))
 
       const targetPath = searchParams.toString()
         ? `/results?${searchParams.toString()}`
         : '/results'
 
+      // Navigate while keeping the progress overlay visible
       router.push(targetPath)
+      // Keep loading state for a brief moment to ensure smooth transition
+      await new Promise(resolve => setTimeout(resolve, 500))
     } catch (error) {
       console.error('Error:', error)
       toast.error(tHome('toasts.genericError'))
