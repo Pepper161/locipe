@@ -28,13 +28,17 @@ export default function Home() {
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const currentProgressRef = useRef(0)
 
-  // Dynamic progress animation
+  // Dynamic progress animation with smoother easing
   useEffect(() => {
     if (isLoading) {
       progressIntervalRef.current = setInterval(() => {
         setUploadProgress((current) => {
           if (current < targetProgress) {
-            const increment = Math.random() * 2 + 0.5 // Random increment between 0.5-2.5
+            const remaining = targetProgress - current
+            // Easing function: faster at the start, slower near the target
+            const increment = remaining > 10 
+              ? Math.random() * 1.5 + 0.8 // 0.8-2.3 when far from target
+              : Math.random() * 0.5 + 0.2 // 0.2-0.7 when close to target
             const newProgress = Math.min(current + increment, targetProgress)
             currentProgressRef.current = newProgress
             return newProgress
@@ -42,7 +46,7 @@ export default function Home() {
           currentProgressRef.current = current
           return current
         })
-      }, 100)
+      }, 80) // Slightly faster update interval
     } else {
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current)
@@ -96,41 +100,51 @@ export default function Home() {
       setTargetProgress(30)
       await waitForProgress(30)
 
-      // Step 2: Identifying ingredient (30-70%)
+      // Step 2: Identifying ingredient (30-75%)
       setCurrentStep('identifying')
-      setTargetProgress(40)
+      setTargetProgress(35)
       
-      // Start API call and gradually increase progress during the call
+      // Start API call
       const apiPromise = fetch('/api/identify-ingredient', {
         method: 'POST',
         body: formData,
       })
 
-      // Gradually increase progress while API is processing (more granular steps)
+      // Keep progress moving continuously while API is processing
+      let apiCompleted = false
       const progressPromise = (async () => {
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(48)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(54)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(60)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(66)
+        // Smooth increments from 35% to 72%
+        const targets = [38, 41, 44, 47, 50, 53, 56, 59, 62, 65, 67, 69, 71, 72]
+        for (const target of targets) {
+          if (apiCompleted) break
+          await new Promise(resolve => setTimeout(resolve, 180))
+          setTargetProgress(target)
+        }
+        // If API still running, keep moving slowly toward 74%
+        while (!apiCompleted && currentProgressRef.current < 74.5) {
+          await new Promise(resolve => setTimeout(resolve, 250))
+          if (!apiCompleted) {
+            setTargetProgress(Math.min(currentProgressRef.current + 0.3, 74.5))
+          }
+        }
       })()
 
-      const [response] = await Promise.all([apiPromise, progressPromise])
+      const response = await apiPromise
+      apiCompleted = true
+      
+      // Don't wait for progress promise, move forward immediately
+      setTargetProgress(75)
+      await waitForProgress(75)
 
       if (!response.ok) {
         throw new Error(tHome('toasts.identifyFailed'))
       }
 
       const data = await response.json()
-      setTargetProgress(70)
-      await waitForProgress(70)
 
-      // Step 3: Searching for recipes (70-100%)
+      // Step 3: Searching for recipes (75-100%)
       setCurrentStep('searching')
-      setTargetProgress(80)
+      setTargetProgress(78)
 
       const matchedIngredient =
         data?.ingredient?.name ??
@@ -158,9 +172,10 @@ export default function Home() {
           ? data.gemini.confidence
           : undefined
 
-      await new Promise(resolve => setTimeout(resolve, 300))
-      setTargetProgress(90)
-      await waitForProgress(90)
+      // Continue progress smoothly
+      setTargetProgress(88)
+      await new Promise(resolve => setTimeout(resolve, 200))
+      setTargetProgress(94)
       
       toast.success(tHome('toasts.identified', { name: displayName }))
 

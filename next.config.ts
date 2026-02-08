@@ -18,7 +18,9 @@ const nextConfig: NextConfig = {
     ],
     dangerouslyAllowSVG: true,
   },
-  turbopack: {},
+  turbopack: {
+    root: '/Users/ray/dev/locipe',
+  },
 }
 
 const finalConfig = withNextIntl(nextConfig)
