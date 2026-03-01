@@ -184,9 +184,14 @@
   "uploadProgress": {
     "uploading": "画像をアップロード中...",
     "identifying": "食材を識別中...",
+    "receivingResult": "識別結果を受信しています...",
     "searching": "レシピを検索中...",
     "pleaseWait": "AIが食材を分析しています",
+    "responseWait": "食材識別APIの応答を待っています",
+    "responseDelay": "不安定なモバイル回線では、この工程に時間がかかることがあります。",
+    "stageLabel": "工程 {current}/{total}",
     "progressLabel": "進捗状況",
+    "statusLabel": "現在の状態",
     "doNotClose": "このページを閉じずにお待ちください"
   }
 }
