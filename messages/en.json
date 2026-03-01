@@ -184,9 +184,14 @@
   "uploadProgress": {
     "uploading": "Uploading image...",
     "identifying": "Identifying ingredient...",
+    "receivingResult": "Receiving ingredient result...",
     "searching": "Searching for recipes...",
     "pleaseWait": "AI is analyzing the ingredient",
+    "responseWait": "Waiting for the ingredient identification response",
+    "responseDelay": "This step can take longer on unstable mobile networks.",
+    "stageLabel": "Step {current} of {total}",
     "progressLabel": "Progress",
+    "statusLabel": "Status",
     "doNotClose": "Please don't close this page"
   }
 }

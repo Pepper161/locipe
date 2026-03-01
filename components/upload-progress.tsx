@@ -7,10 +7,25 @@ import { Loader2 } from 'lucide-react'
 interface UploadProgressProps {
   progress: number
   currentStep: string
+  isIndeterminate?: boolean
+  showDelayHint?: boolean
 }
 
-export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
+const STEP_INDEX: Record<string, number> = {
+  uploading: 1,
+  identifying: 2,
+  receivingResult: 2,
+  searching: 3,
+}
+
+export function UploadProgress({
+  progress,
+  currentStep,
+  isIndeterminate = false,
+  showDelayHint = false,
+}: UploadProgressProps) {
   const t = useTranslations('uploadProgress')
+  const step = STEP_INDEX[currentStep] ?? 1
 
   return (
     <div 
@@ -22,6 +37,12 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
         style={{ backgroundColor: '#FBF8F3' }}
       >
         <div className="text-center space-y-2">
+          <p
+            className="text-xs font-semibold uppercase tracking-[0.2em]"
+            style={{ color: '#9C7A56' }}
+          >
+            {t('stageLabel', { current: step, total: 3 })}
+          </p>
           <div className="flex justify-center mb-4">
             <div 
               className="w-20 h-20 rounded-full flex items-center justify-center"
@@ -41,13 +62,38 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
         <div className="space-y-3">
           <div className="flex justify-between items-baseline">
             <span className="text-sm font-medium" style={{ color: '#666' }}>
-              {t('progressLabel')}
+              {isIndeterminate ? t('statusLabel') : t('progressLabel')}
             </span>
-            <span className="text-3xl font-bold" style={{ color: '#E87722' }}>
-              {Math.round(progress)}%
-            </span>
+            {!isIndeterminate && (
+              <span className="text-3xl font-bold" style={{ color: '#E87722' }}>
+                {Math.round(progress)}%
+              </span>
+            )}
           </div>
-          <Progress value={progress} max={100} className="h-3" />
+          {isIndeterminate ? (
+            <div
+              className="relative h-3 overflow-hidden rounded-full"
+              style={{ backgroundColor: '#E0D5C7' }}
+            >
+              <div
+                className="absolute inset-y-0 left-0 w-2/5 rounded-full"
+                style={{
+                  backgroundColor: '#E87722',
+                  animation: 'upload-progress-slide 1.2s ease-in-out infinite',
+                }}
+              />
+            </div>
+          ) : (
+            <Progress value={progress} max={100} className="h-3" />
+          )}
+          <p className="text-sm" style={{ color: '#666' }}>
+            {isIndeterminate ? t('responseWait') : t('pleaseWait')}
+          </p>
+          {showDelayHint && (
+            <p className="text-xs" style={{ color: '#9C7A56' }}>
+              {t('responseDelay')}
+            </p>
+          )}
         </div>
 
         <div className="text-center">
@@ -56,6 +102,16 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
           </p>
         </div>
       </div>
+      <style jsx>{`
+        @keyframes upload-progress-slide {
+          0% {
+            transform: translateX(-120%);
+          }
+          100% {
+            transform: translateX(320%);
+          }
+        }
+      `}</style>
     </div>
   )
 }

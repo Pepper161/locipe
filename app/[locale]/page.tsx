@@ -21,7 +21,12 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [targetProgress, setTargetProgress] = useState(0)
-  const [currentStep, setCurrentStep] = useState<'uploading' | 'identifying' | 'searching'>('uploading')
+  const [currentStep, setCurrentStep] = useState<
+    'uploading' | 'identifying' | 'receivingResult' | 'searching'
+  >('uploading')
+  const [isWaitingForIdentifyResponse, setIsWaitingForIdentifyResponse] =
+    useState(false)
+  const [showIdentifyDelayHint, setShowIdentifyDelayHint] = useState(false)
   const [isLocating, setIsLocating] = useState(false)
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null)
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
@@ -66,6 +71,21 @@ export default function Home() {
     }
   }, [isLoading, targetProgress])
 
+  useEffect(() => {
+    if (!isWaitingForIdentifyResponse) {
+      setShowIdentifyDelayHint(false)
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setShowIdentifyDelayHint(true)
+    }, 4000)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [isWaitingForIdentifyResponse])
+
   const waitForProgress = (target: number) => {
     return new Promise<void>((resolve) => {
       const checkProgress = () => {
@@ -83,6 +103,8 @@ export default function Home() {
     setIsLoading(true)
     setUploadProgress(0)
     setCurrentStep('uploading')
+    setIsWaitingForIdentifyResponse(false)
+    setShowIdentifyDelayHint(false)
 
     try {
       // Step 1: Uploading image (0-30%)
@@ -124,7 +146,12 @@ export default function Home() {
         setTargetProgress(66)
       })()
 
-      const [response] = await Promise.all([apiPromise, progressPromise])
+      await progressPromise
+      setCurrentStep('receivingResult')
+      setIsWaitingForIdentifyResponse(true)
+
+      const response = await apiPromise
+      setIsWaitingForIdentifyResponse(false)
 
       type IdentifyGemini = {
         ingredientName?: string
@@ -265,6 +292,7 @@ export default function Home() {
       router.push(targetPath)
     } catch (error) {
       console.error('Error:', error)
+      setIsWaitingForIdentifyResponse(false)
       const message = tHome('toasts.genericError')
       setApiError({ message })
       toast.error(message)
@@ -272,6 +300,8 @@ export default function Home() {
       setIsLoading(false)
       setUploadProgress(0)
       setTargetProgress(0)
+      setIsWaitingForIdentifyResponse(false)
+      setShowIdentifyDelayHint(false)
     }
   }
 
@@ -360,7 +390,12 @@ export default function Home() {
       />
       
       {isLoading && (
-        <UploadProgress progress={uploadProgress} currentStep={currentStep} />
+        <UploadProgress
+          progress={uploadProgress}
+          currentStep={currentStep}
+          isIndeterminate={isWaitingForIdentifyResponse}
+          showDelayHint={showIdentifyDelayHint}
+        />
       )}
 
       <header
