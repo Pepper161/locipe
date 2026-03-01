@@ -86,6 +86,18 @@ export default function Home() {
     }
   }, [isWaitingForIdentifyResponse])
 
+  useEffect(() => {
+    if (!isWaitingForIdentifyResponse) return
+
+    const intervalId = window.setInterval(() => {
+      setTargetProgress((current) => Math.min(Math.max(current, 66) + 1, 75))
+    }, 900)
+
+    return () => {
+      window.clearInterval(intervalId)
+    }
+  }, [isWaitingForIdentifyResponse])
+
   const waitForProgress = (target: number) => {
     return new Promise<void>((resolve) => {
       const checkProgress = () => {

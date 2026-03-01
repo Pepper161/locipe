@@ -62,30 +62,29 @@ export function UploadProgress({
         <div className="space-y-3">
           <div className="flex justify-between items-baseline">
             <span className="text-sm font-medium" style={{ color: '#666' }}>
-              {isIndeterminate ? t('statusLabel') : t('progressLabel')}
+              {t('progressLabel')}
             </span>
-            {!isIndeterminate && (
-              <span className="text-3xl font-bold" style={{ color: '#E87722' }}>
-                {Math.round(progress)}%
-              </span>
+            <span className="text-3xl font-bold" style={{ color: '#E87722' }}>
+              {Math.round(progress)}%
+            </span>
+          </div>
+          <div className="relative">
+            <Progress value={progress} max={100} className="h-3" />
+            {isIndeterminate && (
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 overflow-hidden rounded-full"
+                style={{ width: `${Math.round(progress)}%` }}
+              >
+                <div
+                  className="absolute inset-y-0 left-0 w-2/5 rounded-full"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+                    animation: 'upload-progress-slide 1.2s ease-in-out infinite',
+                  }}
+                />
+              </div>
             )}
           </div>
-          {isIndeterminate ? (
-            <div
-              className="relative h-3 overflow-hidden rounded-full"
-              style={{ backgroundColor: '#E0D5C7' }}
-            >
-              <div
-                className="absolute inset-y-0 left-0 w-2/5 rounded-full"
-                style={{
-                  backgroundColor: '#E87722',
-                  animation: 'upload-progress-slide 1.2s ease-in-out infinite',
-                }}
-              />
-            </div>
-          ) : (
-            <Progress value={progress} max={100} className="h-3" />
-          )}
           <p className="text-sm" style={{ color: '#666' }}>
             {isIndeterminate ? t('responseWait') : t('pleaseWait')}
           </p>
