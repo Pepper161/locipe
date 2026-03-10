@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import Image from 'next/image'
 import { getTranslations } from 'next-intl/server'
 import { Toaster } from 'react-hot-toast'
+import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
@@ -159,134 +160,160 @@ export default async function ResultsPage({
   const initialTargetCount = 4
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+    <div
+      className="min-h-screen"
+      style={{
+        background:
+          'linear-gradient(180deg, #FFF8EF 0%, #FBF8F3 38%, #F5EDE2 100%)',
+      }}
+    >
       <Toaster position="top-center" />
       <header
         className="sticky top-0 z-10 backdrop-blur-sm"
-        style={{ backgroundColor: '#FBF8F3E6' }}
+        style={{ backgroundColor: '#FFF8EFE6' }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-3">
-            <Image
-              src="/logo-icon-only.png"
-              alt="Locipe"
-              width={36}
-              height={36}
-              className="rounded-lg"
-            />
-            <span className="text-2xl font-bold" style={{ color: '#E87722' }}>
-              Locipe
-            </span>
-          </Link>
-          <Suspense fallback={null}>
-            <LanguageSwitcher />
-          </Suspense>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 md:px-6">
+          <Button
+            asChild
+            variant="outline"
+            size="icon"
+            className="rounded-full border-[#E9DDCF] bg-white/90 shadow-sm"
+          >
+            <Link href="/" aria-label={t('backToScan')}>
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              className="rounded-full border-[#E9DDCF] bg-white/90 px-4 text-[#5C5040] shadow-sm"
+            >
+              <Link href="/">
+                <RotateCcw className="h-4 w-4" />
+                {t('scanAgain')}
+              </Link>
+            </Button>
+            <Suspense fallback={null}>
+              <LanguageSwitcher />
+            </Suspense>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-        <div className="space-y-3 text-center md:text-left">
-          <h1 className="text-3xl font-bold" style={{ color: '#2C2C2C' }}>
-            {t('title', { ingredient: primaryDisplayIngredient })}
-          </h1>
-          <p className="text-base" style={{ color: '#666' }}>
-            {hasQuery ? t('querySubtitle') : t('emptySubtitle')}
-          </p>
-        </div>
-
-        {hasQuery && (
-          <section
-            className="space-y-4 rounded-2xl p-6"
-            style={{ backgroundColor: '#FFF' }}
-          >
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 md:px-6">
+        <section className="relative max-w-4xl overflow-hidden rounded-[32px] border border-[#F0E7DA] bg-[#F7F0E5] shadow-[0_18px_50px_rgba(114,76,31,0.12)]">
+          <div className="absolute inset-x-0 top-0 h-44 bg-[radial-gradient(circle_at_top_left,_rgba(232,119,34,0.42),_transparent_56%),linear-gradient(180deg,_rgba(255,255,255,0.18)_0%,_rgba(247,240,229,0.98)_92%)]" />
+          <div className="absolute -right-8 top-4 opacity-15">
+            <Image
+              src="/logo-icon-only.png"
+              alt=""
+              width={140}
+              height={140}
+              className="rounded-[28px]"
+            />
+          </div>
+          <div className="relative space-y-4 px-5 pb-5 pt-20">
+            <div className="inline-flex rounded-full bg-[#DCFCE7] px-3 py-1 text-[11px] font-semibold text-[#008236] shadow-sm">
+              {t('detectedLabel')}
+            </div>
             <div className="space-y-1">
-              <p
-                className="text-xs font-semibold tracking-wide"
-                style={{ color: '#E87722' }}
-              >
-                {t('detectedLabel')}
-              </p>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <span className="text-2xl font-bold" style={{ color: '#2C2C2C' }}>
-                  {primaryDisplayIngredient}
-                </span>
-                {secondaryDisplayIngredient && (
-                  <span className="text-base" style={{ color: '#666' }}>
-                    ({secondaryDisplayIngredient})
-                  </span>
-                )}
-              </div>
+              <h1 className="text-[2.25rem] font-bold leading-none" style={{ color: '#1C1917' }}>
+                {primaryDisplayIngredient}
+              </h1>
+              {secondaryDisplayIngredient && (
+                <p className="text-sm" style={{ color: '#8A8173' }}>
+                  {secondaryDisplayIngredient}
+                </p>
+              )}
               {identifiedNameLabel && (
-                <p className="text-sm" style={{ color: '#999' }}>
+                <p className="text-sm" style={{ color: '#8A8173' }}>
                   {t('identifiedName', { name: identifiedNameLabel })}
                 </p>
               )}
             </div>
+            <p className="text-sm leading-6" style={{ color: '#6B6255' }}>
+              {hasQuery ? t('querySubtitle') : t('emptySubtitle')}
+            </p>
+          </div>
+        </section>
 
-            {detectionDescription && (
-              <p className="text-sm leading-relaxed" style={{ color: '#666' }}>
-                {detectionDescription}
-              </p>
-            )}
-
+        {hasQuery && (
+          <div className="grid max-w-4xl gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
             {confidencePercent !== null && (
-              <div className="space-y-2">
-                <div
-                  className="flex items-center justify-between text-xs"
-                  style={{ color: '#999' }}
-                >
-                  <span>{t('confidenceLabel')}</span>
-                  <span>{confidencePercent}%</span>
-                </div>
-                <div className="h-2 rounded-full" style={{ backgroundColor: '#F0E7DA' }}>
-                  <div
-                    className="h-2 rounded-full"
-                    style={{
-                      width: `${confidencePercent}%`,
-                      backgroundColor: '#E87722',
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {alternativeCandidates.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold" style={{ color: '#999' }}>
-                  {t('alternativesLabel')}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {alternativeCandidates.map((candidate) => (
-                    <span
-                      key={candidate}
-                      className="rounded-full px-3 py-1 text-xs"
-                      style={{ backgroundColor: '#F5EFE6', color: '#5C5040' }}
-                    >
-                      {candidate}
+              <section className="rounded-[24px] border border-[#EAE1D6] bg-white p-5 shadow-sm">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold" style={{ color: '#57534D' }}>
+                      {t('confidenceLabel')}
+                    </p>
+                    <span className="text-xl font-bold" style={{ color: '#16A34A' }}>
+                      {confidencePercent}%
                     </span>
-                  ))}
+                  </div>
+                  <div className="h-3 rounded-full" style={{ backgroundColor: '#EEE7DD' }}>
+                    <div
+                      className="h-3 rounded-full bg-gradient-to-r from-[#22C55E] to-[#16A34A]"
+                      style={{ width: `${confidencePercent}%` }}
+                    />
+                  </div>
+                  <p className="text-xs leading-5" style={{ color: '#9B9488' }}>
+                    {t('confidenceNote')}
+                  </p>
                 </div>
-              </div>
+              </section>
             )}
 
-            {userHints && (
-              <div className="border-t pt-4" style={{ borderColor: '#F0E7DA' }}>
-                <p
-                  className="mb-1 text-xs font-semibold"
-                  style={{ color: '#999' }}
-                >
-                  {t('userHintsLabel')}
-                </p>
-                <p
-                  className="whitespace-pre-wrap text-sm"
-                  style={{ color: '#666' }}
-                >
-                  {userHints}
-                </p>
+            <section className="rounded-[24px] border border-[#EAE1D6] bg-white p-5 shadow-sm">
+              <div className="space-y-3">
+                {detectionDescription && (
+                  <p className="text-base leading-8" style={{ color: '#57534D' }}>
+                    {detectionDescription}
+                  </p>
+                )}
+
+                {alternativeCandidates.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold" style={{ color: '#9B9488' }}>
+                      {t('alternativesLabel')}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {alternativeCandidates.map((candidate) => (
+                        <span
+                          key={candidate}
+                          className="rounded-full border border-[#FFDDC2] bg-[#FFF7ED] px-3 py-1 text-xs"
+                          style={{ color: '#E87722' }}
+                        >
+                          {candidate}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {userHints && (
+                  <div className="space-y-2 border-t pt-4" style={{ borderColor: '#F1E6D9' }}>
+                    <p className="text-xs font-semibold" style={{ color: '#9B9488' }}>
+                      {t('userHintsLabel')}
+                    </p>
+                    <p className="whitespace-pre-wrap text-sm leading-6" style={{ color: '#6B6255' }}>
+                      {userHints}
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
-          </section>
+            </section>
+          </div>
         )}
+
+        <section className="flex flex-col gap-2 rounded-[28px] border border-[#F0E7DA] bg-white/82 px-5 py-4 shadow-[0_14px_36px_rgba(28,25,23,0.06)]">
+          <p className="text-lg font-bold text-[#2C2C2C]">
+            {t('recipesSectionTitle')}
+          </p>
+          <p className="text-sm leading-6 text-[#6B6255]">
+            {t('recipesSectionDescription')}
+          </p>
+        </section>
 
         <ResultsRecipesClient
           initialRecipes={initialRecipes}
@@ -303,11 +330,11 @@ export default async function ResultsPage({
           locale={locale}
         />
 
-        <div className="flex justify-center pt-4">
+        <div className="flex justify-center pt-2">
           <Button
             asChild
             size="lg"
-            className="rounded-xl"
+            className="h-14 w-full rounded-2xl shadow-[0_14px_30px_rgba(232,119,34,0.28)]"
             style={{ backgroundColor: '#E87722', color: 'white' }}
           >
             <Link href="/">{t('cta')}</Link>

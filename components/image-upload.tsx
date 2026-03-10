@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import Image from 'next/image'
 import { useDropzone } from 'react-dropzone'
-import { Upload, X, Loader2, Camera, Image as ImageIcon } from 'lucide-react'
+import { X, Loader2, Camera, Image as ImageIcon } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 
@@ -16,7 +16,6 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
   const [preview, setPreview] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [hints, setHints] = useState('')
-  const [showPicker, setShowPicker] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
   const [isStartingCamera, setIsStartingCamera] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
@@ -157,7 +156,6 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
 
   const handleCameraClick = async () => {
     if (isLoading) return
-    setShowPicker(false)
     try {
       await startCamera()
     } catch {
@@ -168,7 +166,6 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
 
   const handleGalleryClick = () => {
     if (isLoading) return
-    setShowPicker(false)
     galleryInputRef.current?.click()
   }
 
@@ -261,40 +258,6 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
         </div>
       )}
 
-      {showPicker && !preview && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm">
-          <div className="flex h-full items-center justify-center px-4">
-            <div className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-4 shadow-lg">
-              <p className="text-sm font-medium text-center" style={{ color: '#2C2C2C' }}>
-                {t('prompt')}
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <Button
-                  onClick={handleCameraClick}
-                  disabled={isLoading}
-                  className="flex items-center justify-center gap-2"
-                >
-                  <Camera className="h-5 w-5" />
-                  {t('cameraButton')}
-                </Button>
-                <Button
-                  onClick={handleGalleryClick}
-                  variant="outline"
-                  disabled={isLoading}
-                  className="flex items-center justify-center gap-2"
-                >
-                  <ImageIcon className="h-5 w-5" />
-                  {t('galleryButton')}
-                </Button>
-              </div>
-              <Button variant="ghost" onClick={() => setShowPicker(false)} className="w-full">
-                {t('cameraCancel')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {!preview ? (
         <div className="space-y-4">
           <input
@@ -315,28 +278,92 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
 
           <div
             {...getRootProps()}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!isLoading) setShowPicker(true)
-            }}
-            className={`rounded-2xl p-12 md:p-16 min-h-[240px] flex items-center justify-center text-center cursor-pointer transition-all ${
-              isDragActive ? 'scale-[0.98]' : ''
-            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-            style={{
-              backgroundColor: '#F5EFE6',
-              border: 'none'
-            }}
+            className={`group relative min-h-[580px] overflow-hidden rounded-[32px] border border-white/10 shadow-[0_24px_80px_rgba(28,14,4,0.24)] transition-transform ${
+              isDragActive ? 'scale-[0.99]' : ''
+            } ${isLoading ? 'opacity-60' : ''}`}
+            style={{ backgroundColor: '#1C130E' }}
           >
             <input {...getInputProps()} />
-            <div className="flex flex-col items-center gap-2">
-              <Upload className="h-6 w-6" style={{ color: '#8B7355' }} />
-              <p className="text-xs text-muted-foreground">{t('photoHelper')}</p>
+            <Image
+              src="/images/recipes/nasi-lemak.jpg"
+              alt=""
+              fill
+              sizes="(max-width: 768px) 100vw, 420px"
+              className="object-cover"
+              priority
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.25)_0%,rgba(0,0,0,0.4)_38%,rgba(0,0,0,0.62)_100%)]" />
+
+            <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center px-5 pt-5">
+              <div className="rounded-full bg-black/35 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/95 backdrop-blur-sm">
+                {t('scanBadge')}
+              </div>
+            </div>
+
+            <div className="absolute inset-x-0 top-[16%] z-10 flex flex-col items-center px-6 text-center text-white">
+              <div className="relative mb-8 aspect-square w-full max-w-[260px]">
+                <div className="absolute left-0 top-0 h-10 w-10 rounded-tl-xl border-l-[3px] border-t-[3px] border-white" />
+                <div className="absolute right-0 top-0 h-10 w-10 rounded-tr-xl border-r-[3px] border-t-[3px] border-white" />
+                <div className="absolute bottom-0 left-0 h-10 w-10 rounded-bl-xl border-b-[3px] border-l-[3px] border-white" />
+                <div className="absolute bottom-0 right-0 h-10 w-10 rounded-br-xl border-b-[3px] border-r-[3px] border-white" />
+              </div>
+              <h3 className="text-[1.75rem] font-semibold leading-tight drop-shadow-sm">
+                {t('scanTitle')}
+              </h3>
+              <p className="mt-2 max-w-[280px] text-sm leading-6 text-white/78">
+                {t('scanDescription')}
+              </p>
+            </div>
+
+            <div className="absolute inset-x-5 bottom-28 z-10 rounded-[24px] border border-white/10 bg-white/12 p-4 text-white backdrop-blur-md">
+              <p className="text-sm font-semibold leading-6">{t('tipTitle')}</p>
+              <p className="mt-1 text-sm leading-6 text-white/80">
+                {t('tipDescription')}
+              </p>
+            </div>
+
+            <div className="absolute inset-x-5 bottom-5 z-10 flex items-end justify-between gap-3">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={handleGalleryClick}
+                disabled={isLoading}
+                className="h-16 min-w-[92px] rounded-2xl border border-white/10 bg-white/18 px-4 text-white shadow-none backdrop-blur-md hover:bg-white/24 hover:text-white"
+              >
+                <span className="flex flex-col items-center gap-1">
+                  <ImageIcon className="h-5 w-5" />
+                  <span className="text-[11px] font-medium">{t('galleryButton')}</span>
+                </span>
+              </Button>
+
+              <button
+                type="button"
+                onClick={handleCameraClick}
+                disabled={isLoading}
+                className="flex h-[92px] w-[92px] items-center justify-center rounded-full border-[3px] border-white bg-white/10 text-white backdrop-blur-sm transition-transform hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={t('cameraButton')}
+              >
+                <span className="flex h-[66px] w-[66px] items-center justify-center rounded-full bg-white text-[#2C2C2C] shadow-lg">
+                  <Camera className="h-7 w-7" />
+                </span>
+              </button>
+
+              <div className="min-w-[92px] pb-2 text-center text-[11px] font-medium leading-4 text-white/60">
+                {t('tapHint')}
+              </div>
             </div>
           </div>
+
+          <p className="text-center text-xs text-[#6B6255]">
+            {t('photoHelper')}
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="relative overflow-hidden rounded-2xl" style={{ backgroundColor: '#FFF' }}>
+          <div
+            className="relative overflow-hidden rounded-[28px] border border-[#EEE3D5] bg-white shadow-sm"
+            style={{ backgroundColor: '#FFF' }}
+          >
             <div className="relative w-full h-[280px]">
               <Image
                 src={preview}
@@ -361,24 +388,24 @@ export function ImageUpload({ onImageSelect, isLoading = false }: ImageUploadPro
           </div>
 
           <div className="space-y-3">
-            <div>
+            <div className="rounded-[24px] bg-white p-5 shadow-sm ring-1 ring-[#EFE4D5]">
               <label htmlFor="hints" className="text-base font-semibold block mb-1" style={{ color: '#2C2C2C' }}>
                 {t('hintsLabel')}
               </label>
               <p className="text-xs" style={{ color: '#999' }}>
                 {t('hintsDescription')}
               </p>
+              <textarea
+                id="hints"
+                placeholder={t('placeholder')}
+                value={hints}
+                onChange={(e) => setHints(e.target.value)}
+                disabled={isLoading}
+                rows={3}
+                className="mt-3 w-full resize-none rounded-2xl border-none px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-300"
+                style={{ backgroundColor: '#F5EFE6' }}
+              />
             </div>
-            <textarea
-              id="hints"
-              placeholder={t('placeholder')}
-              value={hints}
-              onChange={(e) => setHints(e.target.value)}
-              disabled={isLoading}
-              rows={3}
-              className="w-full px-4 py-3 rounded-xl border-none resize-none focus:outline-none focus:ring-2 focus:ring-orange-300"
-              style={{ backgroundColor: '#F5EFE6' }}
-            />
           </div>
 
           <Button

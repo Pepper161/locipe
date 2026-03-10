@@ -19,16 +19,26 @@ This project is a Next.js App Router application.
 
 Keep new code close to the feature it belongs to unless it is clearly reusable across routes or features.
 
-## Product Direction
-Locipe is a mobile-first food discovery and recipe support product centered around local dishes. Depending on the current repository state, the app may include flows such as:
-- dish discovery,
-- search,
-- image-based dish or ingredient recognition,
-- AI-assisted recipe generation or adaptation,
-- saved items / favorites,
-- profile or preference-related screens.
+## Current Product Reality
+Locipe is currently a mobile-first food discovery and recipe support app centered on:
+- ingredient scan / upload,
+- ingredient identification,
+- recipe results,
+- recipe detail,
+- read-only explore / search.
 
-Do not assume every conceptual feature is fully implemented. When editing or extending flows, match the current product scope already present in the repository.
+The current repository is still guest-first. Auth, sync, saved items, full profile data, and multi-country behavior are future directions unless the repository already contains the required backing logic.
+
+## V2 Migration Direction
+The product direction is evolving toward:
+- mobile bottom-tab navigation,
+- guest-first history,
+- lightweight settings before full profile,
+- future Google authentication,
+- future sync between guest usage and signed-in usage,
+- future multi-country support.
+
+Implement these incrementally. Do not assume they already exist just because a mockup shows them.
 
 ## Implementation Principles
 - Prefer incremental changes over broad rewrites.
@@ -36,7 +46,23 @@ Do not assume every conceptual feature is fully implemented. When editing or ext
 - Do not hardcode prototype-era assumptions such as fixed card counts, fixed servings options, fixed result layouts, or specific visual inspiration unless the current implementation already depends on them.
 - If behavior is uncertain, inspect the relevant page, API handler, Prisma schema, and shared types before changing the UI.
 - Keep the mobile experience as the primary target.
-- Favor realistic MVP improvements over speculative future-platform features.
+- Favor additive migration over destructive replacement.
+- Do not fake backend-, auth-, or storage-backed features in UI-only work.
+
+## Navigation & Route Migration Guidance
+- Treat the current routes as valid until a migration is explicitly implemented.
+- Add new V2 navigation incrementally, ideally through route groups and shared app-shell layouts.
+- Do not force a bottom-tab app rewrite in one step.
+- Keep existing detail flows such as results and recipe detail reachable during migration.
+- Avoid dead-end routes that look primary but are not meaningfully connected to the current product flow.
+
+## Guest / History / Settings / Auth Guidance
+- Keep core scan, results, recipe detail, and explore flows usable for guests.
+- Guest-first local history is allowed if it is clearly scoped and does not imply server persistence.
+- Prefer `Settings` before a full `Profile` screen unless real user data exists.
+- Future Google auth should be treated as an enhancement, not a gate for basic use.
+- Do not add fake account states, fake sync, fake saved counts, or fake profile statistics.
+- If sign-in UI exists before auth is implemented, keep it explicit that actions are disabled or preview-only.
 
 ## Data & AI Guidelines
 - Respect the current Prisma schema and seeded data model.
@@ -59,6 +85,8 @@ Do not assume every conceptual feature is fully implemented. When editing or ext
 - When changing user-facing copy, follow the existing locale structure and update the relevant message files instead of hardcoding text in components unless the current route already does so.
 - Keep translations consistent across locales and avoid introducing route-specific wording that cannot be localized cleanly.
 - If a component is shared across locales, prefer message-driven copy over inline text.
+- Treat language and country as separate concerns. Locale does not automatically equal country or cuisine region.
+- If country support is introduced later, design it explicitly rather than piggybacking on the current locale structure.
 
 ## UI/UX Guidance
 - Mobile-first, touch-friendly, and clear in hierarchy.
@@ -67,6 +95,7 @@ Do not assume every conceptual feature is fully implemented. When editing or ext
 - Improve usability without disconnecting the screens from the current implementation.
 - Figma or other design mockups are references for direction, not automatic instructions to rebuild the app from scratch.
 - When translating design into code, adapt the design to the real routes, data, loading states, empty states, and error handling already present in the project.
+- When adding V2 screens such as history or settings, keep the first version narrow, honest, and backed by real current behavior.
 
 ## Coding Style & Naming Conventions
 - Use TypeScript throughout.
@@ -93,8 +122,14 @@ At minimum, verify the user flow affected by the change. Common checks include:
 2. API-backed data loads without breaking existing states,
 3. loading, empty, and error states still work,
 4. image upload / scan / recognition related flows still return and display results correctly if touched by the change,
-5. saved items, navigation, and detail transitions still work if touched by the change,
+5. navigation and detail transitions still work if touched by the change,
 6. localized copy still resolves correctly if user-facing text was changed.
+
+For V2-oriented work, also verify where relevant:
+1. guest users are not blocked from core flows,
+2. local-only state does not imply account sync,
+3. placeholder auth or settings UI is honest,
+4. new navigation remains coherent on mobile.
 
 If adding automated tests:
 - place them near the relevant feature or in the existing test structure,
@@ -123,10 +158,12 @@ Before making changes:
 1. inspect the relevant route, components, API handlers, Prisma schema, and message files;
 2. identify whether the requested change is UI-only, data-only, localization-only, or a cross-layer change;
 3. preserve existing behavior unless the task explicitly says to change it;
-4. avoid introducing speculative features not supported by the current app.
+4. prefer additive migration over route replacement;
+5. avoid introducing speculative features not supported by the current app.
 
 When implementing design-driven changes:
 - adapt the design to the real codebase,
 - do not blindly mirror mockups,
 - keep components reusable,
-- keep the result shippable and consistent with the current repository state.
+- keep the result shippable and consistent with the current repository state,
+- keep future V2 directions in mind without faking unsupported behavior early.

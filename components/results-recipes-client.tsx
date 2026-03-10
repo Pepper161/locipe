@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import { Link } from '@/i18n/navigation'
 import { GenerateMoreRecipesButton } from '@/components/generate-more-recipes-button'
 import type { LocalizedRecipe } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type PollState = 'idle' | 'pending' | 'done' | 'timeout'
 
@@ -130,7 +131,6 @@ export function ResultsRecipesClient({
     (...args: unknown[]) => {
       if (!isDev) return
       if (typeof window === 'undefined') return
-      // eslint-disable-next-line no-console
       console.log('[results-recipes]', ...args)
     },
     []
@@ -320,6 +320,8 @@ export function ResultsRecipesClient({
     recipes.length === 0 && !initialFetchDone
       ? Math.max(1, Math.min(4, effectiveTargetCount))
       : placeholderCount
+  const featuredRecipe = recipes[0]
+  const secondaryRecipes = recipes.slice(1)
 
   const placeholders = Array.from({ length: displayPlaceholderCount }, (_, index) => (
     <div
@@ -430,7 +432,7 @@ export function ResultsRecipesClient({
       document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('focus', handleFocus)
     }
-  }, [generationRequestId, fetchPage])
+  }, [generationRequestId, fetchPage, applyRecipesSafe])
 
   useEffect(() => {
     if (!warnOnLeave) return
@@ -593,7 +595,7 @@ export function ResultsRecipesClient({
     }
 
     void run()
-  }, [recipes, generationRequestId, logDev])
+  }, [recipes, generationRequestId, logDev, fetchPage, applyRecipesSafe])
 
   useEffect(() => {
     if (!shouldPoll) {
@@ -832,7 +834,7 @@ export function ResultsRecipesClient({
                 : t('generationPending')}
           </p>
           {placeholders.length > 0 && (
-            <div className="mt-6 grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-6 grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
               {placeholders}
             </div>
           )}
@@ -851,44 +853,33 @@ export function ResultsRecipesClient({
           )}
         </div>
       ) : (
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4" aria-live="polite">
-          {manualGenerating && placeholders}
-          {recipes.map((recipe) => {
-            const isJustAdded = justAddedIds.has(recipe.id)
-            return (
-              <Link
-                key={recipe.id}
-                href={`/recipes/${recipe.id}`}
-                data-recipe-card
-                data-recipe-card-id={recipe.id}
-                onClickCapture={() => {
-                  logDev('card:click', { recipeId: recipe.id })
-                }}
-                className={`group block transition-all duration-300 ease-out ${
-                  isJustAdded ? 'scale-95' : 'scale-100'
-                }`}
-              >
-            <article
-              className="overflow-hidden rounded-2xl transition-all duration-300 ease-out group-hover:shadow-lg"
-              style={{ backgroundColor: '#FFF' }}
+        <div className="space-y-5" aria-live="polite">
+          {featuredRecipe && (
+            <Link
+              href={`/recipes/${featuredRecipe.id}`}
+              className="group block"
+              onClickCapture={() => {
+                logDev('card:click', { recipeId: featuredRecipe.id })
+              }}
             >
-                <div className="relative h-48 w-full bg-gray-100">
-                  {recipe.imageUrl ? (
+              <article className="overflow-hidden rounded-[28px] border border-[#EADFD1] bg-white shadow-[0_18px_50px_rgba(78,56,30,0.12)] transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_24px_60px_rgba(78,56,30,0.18)] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+                <div className="relative h-60 w-full bg-[#F5EFE6] lg:h-full lg:min-h-[320px]">
+                  {featuredRecipe.imageUrl ? (
                     <Image
-                      src={recipe.imageUrl}
-                      alt={recipe.name}
+                      src={featuredRecipe.imageUrl}
+                      alt={featuredRecipe.name}
                       fill
                       className="object-cover"
-                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      unoptimized={isRemoteImage(recipe.imageUrl)}
+                      sizes="(max-width: 768px) 100vw, 420px"
+                      unoptimized={isRemoteImage(featuredRecipe.imageUrl)}
                     />
-                  ) : recipe.imageStatus === 'PENDING' ? (
+                  ) : featuredRecipe.imageStatus === 'PENDING' ? (
                     <div
                       className="flex h-full w-full items-center justify-center gap-2 text-sm"
                       style={{ color: '#999' }}
                     >
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>画像生成中...</span>
+                      <span>{tCommon('imageGenerating')}</span>
                     </div>
                   ) : (
                     <div
@@ -898,37 +889,147 @@ export function ResultsRecipesClient({
                       {tCommon('imagePlaceholder')}
                     </div>
                   )}
-                </div>
-                <div className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2
-                      className="line-clamp-2 text-base font-bold"
-                      style={{ color: '#2C2C2C' }}
-                    >
-                      {recipe.name}
-                    </h2>
-                    <span className="text-sm">
-                      {renderSpiceIcons(recipe.spiceLevel)}
+                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[rgba(28,25,23,0.68)] via-[rgba(28,25,23,0.14)] to-transparent" />
+                  <div className="absolute left-4 top-4 rounded-full bg-[#DCFCE7] px-3 py-1 text-[11px] font-semibold text-[#008236] shadow-sm">
+                    {t('featuredRecipeLabel')}
+                  </div>
+                  <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 text-white">
+                    <div className="space-y-1">
+                      <h2 className="text-[1.75rem] font-bold leading-tight drop-shadow-sm">
+                        {featuredRecipe.name}
+                      </h2>
+                      {featuredRecipe.region && (
+                        <p className="text-sm text-white/80">
+                          {tCommon('regionLabel', { region: featuredRecipe.region })}
+                        </p>
+                      )}
+                    </div>
+                    <span className="rounded-full bg-white/15 px-3 py-1 text-sm backdrop-blur-sm">
+                      {renderSpiceIcons(featuredRecipe.spiceLevel)}
                     </span>
                   </div>
-                  {recipe.description && (
-                    <p className="text-sm line-clamp-2" style={{ color: '#666' }}>
-                      {recipe.description}
+                </div>
+                <div className="space-y-4 p-5 lg:flex lg:flex-col lg:justify-between lg:p-7">
+                  {featuredRecipe.description && (
+                    <p className="text-base leading-8" style={{ color: '#57534D' }}>
+                      {featuredRecipe.description}
                     </p>
                   )}
-                  <div className="text-xs" style={{ color: '#999' }}>
-                    {recipe.region && (
-                      <span>
-                        {tCommon('regionLabel', { region: recipe.region })}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                      {featuredRecipe.region && (
+                        <span
+                          className="rounded-full border border-[#FFDDC2] bg-[#FFF7ED] px-3 py-1 text-xs"
+                          style={{ color: '#E87722' }}
+                        >
+                          {tCommon('regionLabel', { region: featuredRecipe.region })}
+                        </span>
+                      )}
+                      <span
+                        className="rounded-full border border-[#EEE2D3] bg-[#F8F4ED] px-3 py-1 text-xs"
+                        style={{ color: '#7A6F5D' }}
+                      >
+                        {renderSpiceIcons(featuredRecipe.spiceLevel)}
                       </span>
-                    )}
+                    </div>
+                    <span className="text-sm font-semibold" style={{ color: '#E87722' }}>
+                      {t('viewRecipeButton')}
+                    </span>
                   </div>
                 </div>
               </article>
             </Link>
-            )
-          })}
-          {!manualGenerating && placeholders}
+          )}
+
+          {secondaryRecipes.length > 0 && (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold" style={{ color: '#7A6F5D' }}>
+                {t('otherRecipesLabel')}
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {secondaryRecipes.map((recipe) => {
+                  const isJustAdded = justAddedIds.has(recipe.id)
+                  return (
+                    <Link
+                      key={recipe.id}
+                      href={`/recipes/${recipe.id}`}
+                      data-recipe-card
+                      data-recipe-card-id={recipe.id}
+                      onClickCapture={() => {
+                        logDev('card:click', { recipeId: recipe.id })
+                      }}
+                      className={cn(
+                        'group block transition-all duration-300 ease-out',
+                        isJustAdded ? 'scale-95' : 'scale-100'
+                      )}
+                    >
+                      <article className="overflow-hidden rounded-[22px] border border-[#EADFD1] bg-white transition-all duration-300 ease-out group-hover:shadow-lg">
+                        <div className="relative h-28 w-full bg-gray-100">
+                          {recipe.imageUrl ? (
+                            <Image
+                              src={recipe.imageUrl}
+                              alt={recipe.name}
+                              fill
+                              className="object-cover"
+                              sizes="(max-width: 768px) 50vw, 200px"
+                              unoptimized={isRemoteImage(recipe.imageUrl)}
+                            />
+                          ) : recipe.imageStatus === 'PENDING' ? (
+                            <div
+                              className="flex h-full w-full items-center justify-center gap-2 px-3 text-xs"
+                              style={{ color: '#999' }}
+                            >
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>{tCommon('imageGenerating')}</span>
+                            </div>
+                          ) : (
+                            <div
+                              className="flex h-full w-full items-center justify-center px-3 text-xs"
+                              style={{ color: '#999' }}
+                            >
+                              {tCommon('imagePlaceholder')}
+                            </div>
+                          )}
+                        </div>
+                        <div className="space-y-2 p-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3
+                              className="line-clamp-2 text-sm font-bold"
+                              style={{ color: '#2C2C2C' }}
+                            >
+                              {recipe.name}
+                            </h3>
+                            <span className="text-xs">
+                              {renderSpiceIcons(recipe.spiceLevel)}
+                            </span>
+                          </div>
+                          <div className="text-xs" style={{ color: '#999' }}>
+                            {recipe.region && (
+                              <span>
+                                {tCommon('regionLabel', { region: recipe.region })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {manualGenerating && (
+            <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
+              {placeholders}
+            </div>
+          )}
+
+          {!manualGenerating && placeholders.length > 0 && (
+            <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
+              {placeholders}
+            </div>
+          )}
         </div>
       )}
 
