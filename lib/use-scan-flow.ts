@@ -315,6 +315,14 @@ export function useScanFlow() {
         ingredientJa: geminiJaName ?? null,
         ingredientId:
           typeof data?.ingredientId === 'number' ? data.ingredientId : null,
+        generationRequestId:
+          typeof data?.generationRequestId === 'number'
+            ? data.generationRequestId
+            : null,
+        generationPending:
+          typeof data?.generationPending === 'boolean'
+            ? data.generationPending
+            : null,
         confidence:
           typeof geminiConfidence === 'number' ? geminiConfidence : null,
         hints: hints ?? null,

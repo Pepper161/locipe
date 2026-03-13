@@ -49,7 +49,7 @@ export default async function RecipesPage({
   const locale = normalizeLocale(resolvedParams?.locale)
   const exploreLimit = parseLimit(resolvedSearchParams?.limit)
 
-  const [recipes, totalRecipes] = await Promise.all([
+  const [recipes, totalRecipes, ingredientSourceRecipes] = await Promise.all([
     prisma.recipe.findMany({
       include: {
         recipeIngredients: {
@@ -64,12 +64,37 @@ export default async function RecipesPage({
       take: exploreLimit,
     }),
     prisma.recipe.count(),
+    prisma.recipe.findMany({
+      select: {
+        generationIngredient: {
+          select: ingredientSelect,
+        },
+        recipeIngredients: {
+          include: {
+            ingredient: {
+              select: ingredientSelect,
+            },
+          },
+        },
+      },
+    }),
   ])
 
   const ingredientMap = new Map<number, { id: number; name: string; recipeCount: number }>()
 
-  recipes.forEach((recipe) => {
+  ingredientSourceRecipes.forEach((recipe) => {
     const seenInRecipe = new Set<number>()
+
+    if (recipe.generationIngredient) {
+      seenInRecipe.add(recipe.generationIngredient.id)
+      ingredientMap.set(recipe.generationIngredient.id, {
+        id: recipe.generationIngredient.id,
+        name: localizeIngredientName(recipe.generationIngredient, locale),
+        recipeCount:
+          (ingredientMap.get(recipe.generationIngredient.id)?.recipeCount ?? 0) + 1,
+      })
+    }
+
     recipe.recipeIngredients.forEach(({ ingredient }) => {
       if (seenInRecipe.has(ingredient.id)) {
         return

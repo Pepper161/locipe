@@ -12,6 +12,8 @@ export interface RecentScanItem {
   ingredientName: string
   ingredientJa?: string | null
   ingredientId?: number | null
+  generationRequestId?: number | null
+  generationPending?: boolean | null
   confidence?: number | null
   hints?: string | null
   source: 'upload' | 'camera'
@@ -112,6 +114,18 @@ function sanitizeOptionalNumber(value: unknown): number | null | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+function sanitizeOptionalBoolean(value: unknown): boolean | null | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  if (value === null) {
+    return null
+  }
+
+  return typeof value === 'boolean' ? value : undefined
+}
+
 function sanitizeRecentScanItem(value: unknown): RecentScanItem | null {
   if (!isRecord(value)) {
     return null
@@ -134,6 +148,8 @@ function sanitizeRecentScanItem(value: unknown): RecentScanItem | null {
     ingredientName: value.ingredientName,
     ingredientJa: sanitizeOptionalString(value.ingredientJa),
     ingredientId: sanitizeOptionalNumber(value.ingredientId),
+    generationRequestId: sanitizeOptionalNumber(value.generationRequestId),
+    generationPending: sanitizeOptionalBoolean(value.generationPending),
     confidence: sanitizeOptionalNumber(value.confidence),
     hints: sanitizeOptionalString(value.hints),
     source: value.source,
