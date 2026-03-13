@@ -1,328 +1,37 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
-import Image from 'next/image'
 import { MapPin } from 'lucide-react'
-import { useLocale, useTranslations } from 'next-intl'
-import { useRouter } from '@/i18n/navigation'
-import toast, { Toaster } from 'react-hot-toast'
-import { ImageUpload } from '@/components/image-upload'
-import { Button } from '@/components/ui/button'
+import { useTranslations } from 'next-intl'
+import { Toaster } from 'react-hot-toast'
+
+import { AppShell } from '@/components/app-shell'
 import { ClientErrorNotice } from '@/components/client-error-notice'
-import { LanguageSwitcher } from '@/components/language-switcher'
+import { HomeRecentActivity } from '@/components/home-recent-activity'
+import { ImageUpload } from '@/components/image-upload'
 import { UploadProgress } from '@/components/upload-progress'
+import { Button } from '@/components/ui/button'
+import { Link } from '@/i18n/navigation'
+import { useScanFlow } from '@/lib/use-scan-flow'
 
 export default function Home() {
-  const router = useRouter()
-  const locale = useLocale()
-  const isJapaneseLocale = locale === 'ja'
   const tHome = useTranslations('home')
-  const tCommon = useTranslations('common')
-  const [isLoading, setIsLoading] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState(0)
-  const [targetProgress, setTargetProgress] = useState(0)
-  const [currentStep, setCurrentStep] = useState<'uploading' | 'identifying' | 'searching'>('uploading')
-  const [isLocating, setIsLocating] = useState(false)
-  const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null)
-  const [locationLabel, setLocationLabel] = useState<string | null>(null)
-  const [isResolvingLocationLabel, setIsResolvingLocationLabel] = useState(false)
-  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null)
-  const currentProgressRef = useRef(0)
-  const [apiError, setApiError] = useState<{
-    message: string
-    requestId?: string
-    status?: number
-  } | null>(null)
-
-  // Dynamic progress animation
-  useEffect(() => {
-    if (isLoading) {
-      progressIntervalRef.current = setInterval(() => {
-        setUploadProgress((current) => {
-          if (current < targetProgress) {
-            const increment = Math.random() * 2 + 0.5 // Random increment between 0.5-2.5
-            const newProgress = Math.min(current + increment, targetProgress)
-            currentProgressRef.current = newProgress
-            return newProgress
-          }
-          currentProgressRef.current = current
-          return current
-        })
-      }, 100)
-    } else {
-      if (progressIntervalRef.current) {
-        clearInterval(progressIntervalRef.current)
-        progressIntervalRef.current = null
-      }
-      setUploadProgress(0)
-      setTargetProgress(0)
-      currentProgressRef.current = 0
-    }
-
-    return () => {
-      if (progressIntervalRef.current) {
-        clearInterval(progressIntervalRef.current)
-      }
-    }
-  }, [isLoading, targetProgress])
-
-  const waitForProgress = (target: number) => {
-    return new Promise<void>((resolve) => {
-      const checkProgress = () => {
-        if (currentProgressRef.current >= target - 1) {
-          resolve()
-        } else {
-          setTimeout(checkProgress, 100)
-        }
-      }
-      checkProgress()
-    })
-  }
-
-  const handleImageSelect = async (file: File, hints?: string) => {
-    setIsLoading(true)
-    setUploadProgress(0)
-    setCurrentStep('uploading')
-
-    try {
-      // Step 1: Uploading image (0-30%)
-      setTargetProgress(15)
-      await new Promise(resolve => setTimeout(resolve, 300))
-      
-      const formData = new FormData()
-      formData.append('image', file)
-      if (hints) {
-        formData.append('hints', hints)
-      }
-      if (location) {
-        formData.append('latitude', String(location.latitude))
-        formData.append('longitude', String(location.longitude))
-      }
-      
-      setTargetProgress(30)
-      await waitForProgress(30)
-
-      // Step 2: Identifying ingredient (30-70%)
-      setCurrentStep('identifying')
-      setTargetProgress(40)
-      
-      // Start API call and gradually increase progress during the call
-      const apiPromise = fetch('/api/identify-ingredient', {
-        method: 'POST',
-        body: formData,
-      })
-
-      // Gradually increase progress while API is processing (more granular steps)
-      const progressPromise = (async () => {
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(48)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(54)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(60)
-        await new Promise(resolve => setTimeout(resolve, 250))
-        setTargetProgress(66)
-      })()
-
-      const [response] = await Promise.all([apiPromise, progressPromise])
-
-      type IdentifyGemini = {
-        ingredientName?: string
-        ingredientNameJa?: string
-        alternatives?: string[]
-        description?: string
-        descriptionJa?: string
-        descriptionEn?: string
-        confidence?: number
-      }
-      type IdentifyResponse = {
-        ingredient?: { name?: string }
-        ingredientName?: string
-        gemini?: IdentifyGemini
-        recipes?: unknown[]
-        ingredientId?: number
-        generationPending?: boolean
-        generationRequestId?: number
-      }
-      type ApiErrorPayload = {
-        ok?: boolean
-        error?: { message?: string; requestId?: string }
-      }
-      let data: (IdentifyResponse & ApiErrorPayload) | null = null
-      try {
-        data = (await response.json()) as IdentifyResponse
-      } catch {
-        data = null
-      }
-
-      if (!response.ok && !(Array.isArray(data?.recipes) && data.recipes.length > 0)) {
-        const message =
-          data?.error?.message ?? tHome('toasts.identifyFailed')
-        const requestId = data?.error?.requestId
-        setApiError({ message, requestId, status: response.status })
-        toast.error(
-          requestId ? `${message} (ID: ${requestId})` : message
-        )
-        return
-      }
-      setApiError(null)
-
-      setTargetProgress(70)
-      await waitForProgress(70)
-
-      // Step 3: Searching for recipes (70-100%)
-      setCurrentStep('searching')
-      setTargetProgress(80)
-
-      const fallbackIngredient = tCommon('ingredientFallback')
-      const matchedIngredient =
-        data?.ingredient?.name ??
-        data?.ingredientName ??
-        data?.gemini?.ingredientName ??
-        data?.gemini?.alternatives?.[0] ??
-        (Array.isArray(data?.recipes) && data.recipes.length > 0
-          ? fallbackIngredient
-          : undefined)
-
-      if (!matchedIngredient) {
-        toast.error(tHome('toasts.missingResult'))
-        return
-      }
-
-      const geminiJaName = data?.gemini?.ingredientNameJa
-      const geminiEnName =
-        data?.gemini?.ingredientName ??
-        matchedIngredient
-      const displayName = isJapaneseLocale
-        ? geminiJaName ?? data?.ingredient?.name ?? matchedIngredient
-        : data?.ingredient?.name ?? geminiEnName ?? geminiJaName ?? matchedIngredient
-      const geminiDescription = data?.gemini?.description
-      const geminiDescriptionJa = data?.gemini?.descriptionJa
-      const geminiDescriptionEn = data?.gemini?.descriptionEn
-      const geminiConfidence =
-        typeof data?.gemini?.confidence === 'number'
-          ? data.gemini.confidence
-          : undefined
-
-      await new Promise(resolve => setTimeout(resolve, 300))
-      setTargetProgress(90)
-      await waitForProgress(90)
-      
-      toast.success(tHome('toasts.identified', { name: displayName }))
-
-      const recipes = data?.recipes ?? []
-      if (recipes.length === 0) {
-        toast(tHome('toasts.noRecipes'))
-      }
-
-      const searchParams = new URLSearchParams()
-      if (matchedIngredient) {
-        searchParams.set('ingredient', matchedIngredient)
-      }
-      if (geminiJaName) {
-        searchParams.set('ingredientJa', geminiJaName)
-      }
-      if (geminiDescription) {
-        searchParams.set('description', geminiDescription)
-      }
-      if (geminiDescriptionJa) {
-        searchParams.set('descriptionJa', geminiDescriptionJa)
-      }
-      if (geminiDescriptionEn) {
-        searchParams.set('descriptionEn', geminiDescriptionEn)
-      }
-      if (typeof geminiConfidence === 'number') {
-        searchParams.set('confidence', geminiConfidence.toString())
-      }
-      if (typeof data?.ingredientId === 'number') {
-        searchParams.set('ingredientId', data.ingredientId.toString())
-      }
-      if (typeof data?.generationRequestId === 'number') {
-        searchParams.set('generationRequestId', data.generationRequestId.toString())
-      }
-      if (typeof data?.generationPending === 'boolean') {
-        searchParams.set('generationPending', data.generationPending ? '1' : '0')
-      }
-      if (hints) {
-        searchParams.set('hints', hints)
-      }
-
-      const alternatives = data?.gemini?.alternatives ?? []
-      const candidates = [matchedIngredient, ...alternatives].filter(Boolean)
-      if (candidates.length > 0) {
-        searchParams.set('candidates', candidates.join(','))
-      }
-
-      // Final push to 100%
-      setTargetProgress(100)
-      await waitForProgress(100)
-      await new Promise(resolve => setTimeout(resolve, 300))
-
-      const targetPath = searchParams.toString()
-        ? `/results?${searchParams.toString()}`
-        : '/results'
-
-      router.push(targetPath)
-    } catch (error) {
-      console.error('Error:', error)
-      const message = tHome('toasts.genericError')
-      setApiError({ message })
-      toast.error(message)
-    } finally {
-      setIsLoading(false)
-      setUploadProgress(0)
-      setTargetProgress(0)
-    }
-  }
-
-  const resolveLocationLabel = async (latitude: number, longitude: number) => {
-    try {
-      setIsResolvingLocationLabel(true)
-      const params = new URLSearchParams({
-        lat: String(latitude),
-        lng: String(longitude),
-      })
-      const response = await fetch(`/api/reverse-geocode?${params.toString()}`)
-      if (!response.ok) {
-        throw new Error(tHome('toasts.reverseGeocodeFailed'))
-      }
-      const data = await response.json()
-      setLocationLabel(data?.displayName ?? null)
-    } catch (error) {
-      console.error('reverse geocode error', error)
-      setLocationLabel(null)
-      toast.error(tHome('toasts.reverseGeocodeFailed'))
-    } finally {
-      setIsResolvingLocationLabel(false)
-    }
-  }
-
-  const handleUseLocation = () => {
-    if (!navigator.geolocation) {
-      toast.error(tHome('toasts.locationUnsupported'))
-      return
-    }
-    setIsLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocationLabel(null)
-        setLocation({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        })
-        resolveLocationLabel(pos.coords.latitude, pos.coords.longitude)
-        toast.success(tHome('toasts.locationEnabled'))
-        setIsLocating(false)
-      },
-      () => {
-        toast.error(tHome('toasts.locationFailed'))
-        setIsLocating(false)
-      }
-    )
-  }
+  const {
+    apiError,
+    currentStep,
+    handleImageSelect,
+    handleUseLocation,
+    isLoading,
+    isLocating,
+    isResolvingLocationLabel,
+    isWaitingForIdentifyResponse,
+    location,
+    locationLabel,
+    showIdentifyDelayHint,
+    uploadProgress,
+  } = useScanFlow()
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
+    <AppShell title={tHome('headerTitle')}>
       <ClientErrorNotice />
       <Toaster
         position="top-center"
@@ -358,95 +67,149 @@ export default function Home() {
           },
         }}
       />
-      
+
       {isLoading && (
-        <UploadProgress progress={uploadProgress} currentStep={currentStep} />
+        <UploadProgress
+          progress={uploadProgress}
+          currentStep={currentStep}
+          isIndeterminate={isWaitingForIdentifyResponse}
+          showDelayHint={showIdentifyDelayHint}
+        />
       )}
 
-      <header
-        className="sticky top-0 z-10 backdrop-blur-sm"
-        style={{ backgroundColor: '#FBF8F3E6' }}
-      >
-        <div className="container mx-auto flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Image
-              src="/logo-icon-only.png"
-              alt="Locipe"
-              width={36}
-              height={36}
-              className="rounded-lg"
-            />
-            <h1 className="text-2xl font-bold" style={{ color: '#E87722' }}>
-              Locipe
-            </h1>
-          </div>
-          <LanguageSwitcher />
+      <div className="grid gap-5 xl:grid-cols-[0.82fr_1.18fr] xl:items-start">
+        <div className="space-y-5">
+          <section className="overflow-hidden rounded-[2rem] border border-[#F0E7DA] bg-[linear-gradient(145deg,_rgba(255,247,237,0.98)_0%,_rgba(251,248,243,0.98)_58%,_rgba(255,237,212,0.82)_100%)] p-5 shadow-[0_18px_46px_rgba(28,25,23,0.08)] md:p-6">
+            <div className="space-y-5">
+              <div className="space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#9C7A56]">
+                  {tHome('eyebrow')}
+                </p>
+                <h2 className="text-[2rem] font-bold leading-tight text-[#2C2C2C] md:text-[2.35rem]">
+                  {tHome.rich('heroTitle', {
+                    highlight: (chunks) => (
+                      <span style={{ color: '#E87722' }}>{chunks}</span>
+                    ),
+                    br: () => <br />,
+                  })}
+                </h2>
+                <p className="max-w-xl text-sm leading-6 text-[#6B6255] md:text-base">
+                  {tHome('heroSubtitle')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  asChild
+                  className="h-12 rounded-full bg-[#E87722] px-5 text-white shadow-[0_12px_30px_rgba(232,119,34,0.24)] hover:bg-[#D96A16]"
+                >
+                  <a href="#scan-panel">{tHome('heroPrimaryCta')}</a>
+                </Button>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-12 rounded-full border-[#E9DDCF] bg-white/90 px-5 text-[#5C5040] hover:bg-[#FFF8EF]"
+                >
+                  <Link href="/recipes">{tHome('heroSecondaryCta')}</Link>
+                </Button>
+              </div>
+
+              <div className="rounded-[1.5rem] border border-[#E9DDCF] bg-white/88 p-4 shadow-sm">
+                <p className="text-sm font-semibold text-[#2C2C2C]">
+                  {tHome('dashboardCardTitle')}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-[#6B6255]">
+                  {tHome('dashboardCardDescription')}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <HomeRecentActivity />
         </div>
-      </header>
 
-      <main className="container mx-auto px-6 py-10">
-        <div className="mx-auto max-w-2xl space-y-8">
-          <div className="space-y-4 text-center">
-            <h2 className="text-3xl font-bold md:text-4xl" style={{ color: '#2C2C2C' }}>
-              {tHome.rich('heroTitle', {
-                highlight: (chunks) => (
-                  <span style={{ color: '#E87722' }}>{chunks}</span>
-                ),
-                br: () => <br />,
-              })}
-            </h2>
-            <p className="text-base md:text-lg" style={{ color: '#666' }}>
-              {tHome('heroSubtitle')}
-            </p>
-          </div>
+        <section
+          id="scan-panel"
+          className="rounded-[2rem] border border-[#F0E7DA] bg-white/88 p-4 shadow-[0_18px_48px_rgba(28,25,23,0.08)] md:p-5"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#9C7A56]">
+                  {tHome('scanBadge')}
+                </p>
+                <h3 className="text-xl font-bold text-[#2C2C2C] md:text-2xl">
+                  {tHome('scanSectionTitle')}
+                </h3>
+                <p className="max-w-2xl text-sm leading-6 text-[#6B6255]">
+                  {tHome('scanSectionDescription')}
+                </p>
+              </div>
+              <Button
+                asChild
+                variant="outline"
+                className="h-11 rounded-full border-[#F3C998] bg-[#FFF7ED] px-4 text-[#C2410C] hover:bg-[#FFEBD5]"
+              >
+                <Link href="/scan">{tHome('scanRouteCta')}</Link>
+              </Button>
+            </div>
 
-          <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
-          {apiError && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              <p className="font-semibold">{apiError.message}</p>
-              {typeof apiError.status === 'number' && (
-                <p>HTTP {apiError.status}</p>
-              )}
-              {apiError.requestId && (
-                <p>Request ID: {apiError.requestId}</p>
+            <div className="rounded-[1.5rem] border border-[#E9DDCF] bg-[#FCF8F3] p-4 shadow-sm">
+              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex size-10 items-center justify-center rounded-2xl bg-white text-[#E87722] shadow-sm">
+                    <MapPin className="h-4 w-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-[#2C2C2C]">
+                      {tHome('locationCardTitle')}
+                    </p>
+                    <p className="text-sm leading-6 text-[#6B6255]">
+                      {tHome('locationCardDescription')}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleUseLocation}
+                  disabled={isLocating}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E9DDCF] bg-white px-4 text-sm text-[#666] hover:bg-[#FFF8EF]"
+                >
+                  <MapPin className="h-4 w-4" />
+                  {isLocating
+                    ? tHome('locationButtonLoading')
+                    : tHome('locationButtonIdle')}
+                </Button>
+              </div>
+              {location && (
+                <div className="mt-3 space-y-1 rounded-2xl bg-white px-3 py-3 text-xs text-[#7A7266] ring-1 ring-[#EFE4D5]">
+                  <p>
+                    {tHome('locationSummary', {
+                      latitude: location.latitude.toFixed(4),
+                      longitude: location.longitude.toFixed(4),
+                    })}
+                  </p>
+                  {isResolvingLocationLabel && <p>{tHome('locationChecking')}</p>}
+                  {!isResolvingLocationLabel && locationLabel && (
+                    <p>{tHome('locationArea', { area: locationLabel })}</p>
+                  )}
+                </div>
               )}
             </div>
-          )}
 
-          <div className="space-y-2 text-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleUseLocation}
-              disabled={isLocating}
-              className="inline-flex items-center gap-2 text-sm"
-              style={{ color: '#666' }}
-            >
-              <MapPin className="h-4 w-4" />
-              {isLocating ? tHome('locationButtonLoading') : tHome('locationButtonIdle')}
-            </Button>
-            {location && (
-              <div
-                className="space-y-1 text-xs text-pretty"
-                style={{ color: '#999' }}
-              >
-                <p>
-                  {tHome('locationSummary', {
-                    latitude: location.latitude.toFixed(4),
-                    longitude: location.longitude.toFixed(4),
-                  })}
-                </p>
-                {isResolvingLocationLabel && (
-                  <p>{tHome('locationChecking')}</p>
-                )}
-                {!isResolvingLocationLabel && locationLabel && (
-                  <p>{tHome('locationArea', { area: locationLabel })}</p>
-                )}
+            <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+
+            {apiError && (
+              <div className="rounded-[24px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-sm">
+                <p className="font-semibold">{apiError.message}</p>
+                {typeof apiError.status === 'number' && <p>HTTP {apiError.status}</p>}
+                {apiError.requestId && <p>Request ID: {apiError.requestId}</p>}
               </div>
             )}
           </div>
-        </div>
-      </main>
-    </div>
+        </section>
+      </div>
+    </AppShell>
   )
 }

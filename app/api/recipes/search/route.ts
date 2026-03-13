@@ -3,10 +3,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { resolveRequestLocale } from '@/lib/request-locale'
 
+const DEFAULT_SEARCH_LIMIT = 12
+const MAX_SEARCH_LIMIT = 48
+
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
     const ingredientName = searchParams.get('ingredient')?.trim()
+    const limitRaw = searchParams.get('limit')?.trim()
 
     if (!ingredientName) {
       return NextResponse.json(
@@ -16,9 +20,17 @@ export async function GET(request: NextRequest) {
     }
 
     const locale = await resolveRequestLocale(request)
-    const { recipes } = await findRecipesByIngredientTerms(
+    const parsedLimit = Number(limitRaw ?? DEFAULT_SEARCH_LIMIT)
+    const limit = Math.min(
+      Math.max(
+        Number.isFinite(parsedLimit) ? Math.trunc(parsedLimit) : DEFAULT_SEARCH_LIMIT,
+        DEFAULT_SEARCH_LIMIT
+      ),
+      MAX_SEARCH_LIMIT
+    )
+    const { recipes, totalCount } = await findRecipesByIngredientTerms(
       [ingredientName],
-      4,
+      limit,
       locale
     )
 
@@ -29,7 +41,13 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    return NextResponse.json({ recipes })
+    return NextResponse.json({
+      recipes,
+      currentCount: recipes.length,
+      limit,
+      totalCount,
+      hasMore: totalCount > recipes.length,
+    })
   } catch (error) {
     console.error('Recipe search error:', error)
     return NextResponse.json(
