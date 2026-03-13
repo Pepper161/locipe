@@ -4,7 +4,13 @@ import { localizeIngredientName, localizeRecipes, normalizeLocale } from '@/lib/
 
 type RecipesPageProps = {
   params: { locale: string } | Promise<{ locale: string }>
+  searchParams?:
+    | { ingredient?: string; limit?: string }
+    | Promise<{ ingredient?: string; limit?: string }>
 }
+
+const DEFAULT_EXPLORE_LIMIT = 12
+const MAX_EXPLORE_LIMIT = 48
 
 const ingredientSelect = {
   id: true,
@@ -17,17 +23,34 @@ const ingredientSelect = {
   imageGeneratedAt: true,
 } as const
 
-export default async function RecipesPage({ params }: RecipesPageProps) {
+function parseLimit(rawValue?: string): number {
+  const parsed = Number(rawValue)
+
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_EXPLORE_LIMIT
+  }
+
+  return Math.min(Math.max(Math.trunc(parsed), DEFAULT_EXPLORE_LIMIT), MAX_EXPLORE_LIMIT)
+}
+
+export default async function RecipesPage({
+  params,
+  searchParams,
+}: RecipesPageProps) {
   const resolvedParams =
     params && typeof params === 'object' && 'then' in params
       ? await params
       : params
+  const resolvedSearchParams =
+    searchParams && typeof searchParams === 'object' && 'then' in searchParams
+      ? await searchParams
+      : searchParams
 
   const locale = normalizeLocale(resolvedParams?.locale)
+  const exploreLimit = parseLimit(resolvedSearchParams?.limit)
 
   const [recipes, totalRecipes] = await Promise.all([
     prisma.recipe.findMany({
-      where: { status: 'OFFICIAL' },
       include: {
         recipeIngredients: {
           include: {
@@ -38,11 +61,9 @@ export default async function RecipesPage({ params }: RecipesPageProps) {
         },
       },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      take: 8,
+      take: exploreLimit,
     }),
-    prisma.recipe.count({
-      where: { status: 'OFFICIAL' },
-    }),
+    prisma.recipe.count(),
   ])
 
   const ingredientMap = new Map<number, { id: number; name: string; recipeCount: number }>()
@@ -84,6 +105,7 @@ export default async function RecipesPage({ params }: RecipesPageProps) {
       exploreRecipes={localizeRecipes(recipes, locale)}
       exploreIngredients={exploreIngredients}
       exploreTotalCount={totalRecipes}
+      exploreLimit={exploreLimit}
     />
   )
 }

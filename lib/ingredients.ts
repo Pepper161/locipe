@@ -11,6 +11,7 @@ import type {
 export interface IngredientRecipeSearchResult {
   ingredients: Ingredient[]
   recipes: LocalizedRecipe[]
+  totalCount: number
 }
 
 export interface IngredientRecipeLookupResult {
@@ -160,7 +161,7 @@ export async function findRecipesByIngredientTerms(
   const terms = normalizeIngredientTerms(rawTerms)
 
   if (terms.length === 0) {
-    return { ingredients: [], recipes: [] }
+    return { ingredients: [], recipes: [], totalCount: 0 }
   }
 
   const resolvedIds = await resolveIngredientIdsFromLabels(terms)
@@ -213,7 +214,7 @@ export async function findRecipesByIngredientTerms(
   })
 
   if (ingredients.length === 0) {
-    return { ingredients: [], recipes: [] }
+    return { ingredients: [], recipes: [], totalCount: 0 }
   }
 
   const recipeMap = new Map<number, RecipeWithIngredients>()
@@ -240,6 +241,7 @@ export async function findRecipesByIngredientTerms(
   return {
     ingredients: localizedIngredients,
     recipes: localizeRecipes(sortedRecipes.slice(0, limit), locale),
+    totalCount: sortedRecipes.length,
   }
 }
 
