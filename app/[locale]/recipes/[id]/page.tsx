@@ -12,7 +12,8 @@ import { Badge } from '@/components/ui/badge'
 import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { NearbyStoresMap } from '@/components/nearby-stores-map'
-import type { LocalizedRecipe, NearbyStore } from '@/lib/types'
+import { addRecentViewedRecipe } from '@/lib/storage/history'
+import type { LocalizedRecipe, NearbyStore, SupportedLocale } from '@/lib/types'
 
 type RecipeDetail = LocalizedRecipe
 type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
@@ -24,7 +25,7 @@ function isRemoteImage(url?: string | null) {
 
 export default function RecipeDetailPage() {
   const params = useParams()
-  const locale = useLocale()
+  const locale = useLocale() as SupportedLocale
   const t = useTranslations('recipeDetail')
   const tCommon = useTranslations('common')
   const recipeId =
@@ -61,6 +62,7 @@ export default function RecipeDetailPage() {
   } | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
+  const lastCapturedRecipeIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -215,6 +217,24 @@ export default function RecipeDetailPage() {
       }
     }
   }, [])
+
+  useEffect(() => {
+    if (!recipe) return
+
+    const captureKey = `${locale}:${recipe.id}`
+    if (lastCapturedRecipeIdRef.current === captureKey) {
+      return
+    }
+
+    addRecentViewedRecipe({
+      locale,
+      recipeId: recipe.id,
+      recipeName: recipe.name,
+      region: recipe.region ?? null,
+      imageUrl: recipe.imageUrl ?? null,
+    })
+    lastCapturedRecipeIdRef.current = captureKey
+  }, [locale, recipe])
 
   if (isLoading) {
     return (

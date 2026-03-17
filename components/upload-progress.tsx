@@ -7,9 +7,16 @@ import { Loader2 } from 'lucide-react'
 interface UploadProgressProps {
   progress: number
   currentStep: string
+  isIndeterminate?: boolean
+  showDelayHint?: boolean
 }
 
-export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
+export function UploadProgress({
+  progress,
+  currentStep,
+  isIndeterminate = false,
+  showDelayHint = false,
+}: UploadProgressProps) {
   const t = useTranslations('uploadProgress')
 
   return (
@@ -34,7 +41,7 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
             {t(currentStep)}
           </h3>
           <p className="text-sm" style={{ color: '#666' }}>
-            {t('pleaseWait')}
+            {isIndeterminate ? t('responseWait') : t('pleaseWait')}
           </p>
         </div>
 
@@ -44,7 +51,7 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
               {t('progressLabel')}
             </span>
             <span className="text-3xl font-bold" style={{ color: '#E87722' }}>
-              {Math.round(progress)}%
+              {isIndeterminate ? '...' : `${Math.round(progress)}%`}
             </span>
           </div>
           <Progress value={progress} max={100} className="h-3" />
@@ -52,11 +59,10 @@ export function UploadProgress({ progress, currentStep }: UploadProgressProps) {
 
         <div className="text-center">
           <p className="text-xs" style={{ color: '#999' }}>
-            {t('doNotClose')}
+            {showDelayHint ? t('responseDelay') : t('doNotClose')}
           </p>
         </div>
       </div>
     </div>
   )
 }
-
