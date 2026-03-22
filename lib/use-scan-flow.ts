@@ -27,7 +27,7 @@ type IdentifyResponse = {
   ingredient?: { name?: string }
   ingredientName?: string
   gemini?: IdentifyGemini
-  recipes?: unknown[]
+  recipeCount?: number
   ingredientId?: number
   generationPending?: boolean
   generationRequestId?: number
@@ -202,7 +202,7 @@ export function useScanFlow() {
 
       if (
         !response.ok &&
-        !(Array.isArray(data?.recipes) && data.recipes.length > 0)
+        !((data?.recipeCount ?? 0) > 0)
       ) {
         const message = data?.error?.message ?? tHome('toasts.identifyFailed')
         const requestId = data?.error?.requestId
@@ -224,7 +224,7 @@ export function useScanFlow() {
         data?.ingredientName ??
         data?.gemini?.ingredientName ??
         data?.gemini?.alternatives?.[0] ??
-        (Array.isArray(data?.recipes) && data.recipes.length > 0
+        ((data?.recipeCount ?? 0) > 0
           ? fallbackIngredient
           : undefined)
 
@@ -255,8 +255,8 @@ export function useScanFlow() {
 
       toast.success(tHome('toasts.identified', { name: displayName }))
 
-      const recipes = data?.recipes ?? []
-      if (recipes.length === 0) {
+      const recipeCount = data?.recipeCount ?? 0
+      if (recipeCount === 0) {
         toast(tHome('toasts.noRecipes'))
       }
 

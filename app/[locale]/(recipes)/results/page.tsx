@@ -6,7 +6,9 @@ import { Link } from '@/i18n/navigation'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
 import { ResultsRecipesClient } from '@/components/results-recipes-client'
+import { getRecipeResultsPage } from '@/lib/recipe-results'
 import { ensureLocale } from '@/lib/request-locale'
+import type { LocalizedRecipeSummary } from '@/lib/recipe-summary'
 
 type SearchParamsInit = Record<string, string | string[] | undefined>
 
@@ -14,6 +16,8 @@ type ResultsPageProps = {
   params: { locale: string } | Promise<{ locale: string }>
   searchParams?: SearchParamsInit | Promise<SearchParamsInit>
 }
+
+const RESULTS_PAGE_LIMIT = 6
 
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/
 
@@ -152,11 +156,27 @@ export default async function ResultsPage({
       ? ingredientJa ?? primaryEnglish ?? baseIngredientName
       : primaryEnglish ?? baseIngredientName
 
-  const initialRecipes: [] = []
-  const initialNextCursor = null
-  const initialIsGenerating = generationPending
-  const initialCurrentCount = 0
+  let initialRecipes: LocalizedRecipeSummary[] = []
+  let initialNextCursor: string | null = null
+  let initialIsGenerating = generationPending
+  let initialCurrentCount = 0
   const initialTargetCount = 4
+  let initialDataLoaded = !generationRequestId
+
+  if (generationRequestId) {
+    const initialPayload = await getRecipeResultsPage({
+      generationRequestId,
+      ingredientId,
+      limit: RESULTS_PAGE_LIMIT,
+      locale,
+    })
+
+    initialRecipes = initialPayload.recipes
+    initialNextCursor = initialPayload.nextCursor
+    initialIsGenerating = initialPayload.isGenerating || generationPending
+    initialCurrentCount = initialPayload.currentCount
+    initialDataLoaded = true
+  }
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#FBF8F3' }}>
@@ -297,6 +317,7 @@ export default async function ResultsPage({
           initialIsGenerating={initialIsGenerating}
           initialCurrentCount={initialCurrentCount}
           initialTargetCount={initialTargetCount}
+          initialDataLoaded={initialDataLoaded}
           hasQuery={hasQuery}
           generateIngredientName={generateIngredientName}
           userHints={userHints}

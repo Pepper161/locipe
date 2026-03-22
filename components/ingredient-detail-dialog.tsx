@@ -1,11 +1,12 @@
 'use client'
 
-import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { Copy, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Badge } from '@/components/ui/badge'
+import { ManagedImage } from '@/components/ui/managed-image'
 import { Button } from '@/components/ui/button'
+import { areImagesDisabled } from '@/lib/image-delivery'
 
 type IngredientDetail = {
   id: number
@@ -58,9 +59,10 @@ function IngredientDetailDialogBody({
     ingredient.imageError ?? null
   )
   const aliasList = (ingredient.aliases ?? []).filter(Boolean)
+  const imagesDisabled = areImagesDisabled()
 
   useEffect(() => {
-    if (!ingredient || imageStatus !== 'PENDING') return
+    if (!ingredient || imageStatus !== 'PENDING' || imagesDisabled) return
     const interval = setInterval(async () => {
       try {
         const response = await fetch(`/api/ingredients/${ingredient.id}/generate-image`)
@@ -77,9 +79,9 @@ function IngredientDetailDialogBody({
         setImageError(t('generateFailed'))
         setImageStatus('FAILED')
       }
-    }, 3000)
+    }, 5000)
     return () => clearInterval(interval)
-  }, [ingredient, imageStatus, t])
+  }, [imagesDisabled, ingredient, imageStatus, t])
 
   const handleCopy = async () => {
     try {
@@ -92,7 +94,7 @@ function IngredientDetailDialogBody({
   }
 
   const handleGenerateImage = async () => {
-    if (!ingredient) return
+    if (!ingredient || imagesDisabled) return
     try {
       setImageStatus('PENDING')
       setImageError(null)
@@ -161,16 +163,27 @@ function IngredientDetailDialogBody({
         </div>
 
         <div className="space-y-4 p-5">
-          {imageUrl ? (
+          {imageUrl && !imagesDisabled ? (
             <div className="relative w-full h-52 overflow-hidden rounded-xl bg-gray-100">
-              <Image
+              <ManagedImage
                 src={imageUrl}
                 alt={t('imageAlt', { name: ingredient.name })}
                 fill
                 className="object-cover"
+                sizes="(max-width: 768px) 100vw, 512px"
+                targetWidth={512}
+                targetQuality={72}
+                fallback={
+                  <div
+                    className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
+                    style={{ backgroundColor: '#F5EFE6', color: '#999' }}
+                  >
+                    {t('imagePlaceholder')}
+                  </div>
+                }
               />
             </div>
-          ) : imageStatus === 'PENDING' ? (
+          ) : imageStatus === 'PENDING' && !imagesDisabled ? (
             <div
               className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
               style={{ backgroundColor: '#F5EFE6', color: '#999' }}
@@ -188,7 +201,7 @@ function IngredientDetailDialogBody({
           {imageStatus === 'FAILED' && imageError && (
             <p className="text-xs text-red-600">{imageError}</p>
           )}
-          {!imageUrl && imageStatus !== 'PENDING' && (
+          {!imagesDisabled && !imageUrl && imageStatus !== 'PENDING' && (
             <Button
               type="button"
               variant="secondary"

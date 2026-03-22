@@ -1,10 +1,10 @@
 'use client'
 
-import Image from 'next/image'
 import { BookOpenText, History, ScanLine, Search } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { Badge } from '@/components/ui/badge'
+import { ManagedImage } from '@/components/ui/managed-image'
 import { Link } from '@/i18n/navigation'
 import { buildScanResultHref } from '@/lib/storage/history-links'
 import { useHistoryStore } from '@/lib/storage/use-history-store'
@@ -26,10 +26,6 @@ type ActivityItem =
       meta: string
       imageUrl?: string | null
     }
-
-function isRemoteImage(url?: string | null) {
-  return !!url && /^https?:\/\//i.test(url)
-}
 
 function formatTimestamp(value: string, locale: SupportedLocale): string {
   try {
@@ -145,12 +141,19 @@ export function HomeRecentActivity() {
                 <div className="flex items-start justify-between gap-3">
                   {item.type === 'recipe' && item.imageUrl ? (
                     <div className="relative size-12 overflow-hidden rounded-2xl bg-[#F3EDE3] shadow-sm">
-                      <Image
+                      <ManagedImage
                         src={item.imageUrl}
                         alt={item.title}
                         fill
                         className="object-cover"
-                        unoptimized={isRemoteImage(item.imageUrl)}
+                        sizes="48px"
+                        targetWidth={96}
+                        targetQuality={60}
+                        fallback={
+                          <div className="flex size-full items-center justify-center rounded-2xl bg-white text-[#E87722] shadow-sm">
+                            {icon}
+                          </div>
+                        }
                       />
                     </div>
                   ) : (

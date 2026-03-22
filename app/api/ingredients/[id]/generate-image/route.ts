@@ -1,13 +1,19 @@
-﻿import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
+
+import { generateIngredientImage } from '@/lib/ai/generateIngredientImage'
+import { areImagesDisabled } from '@/lib/image-delivery'
 import { prisma } from '@/lib/prisma'
 import { resolveRequestLocale } from '@/lib/request-locale'
-import { generateIngredientImage } from '@/lib/ai/generateIngredientImage'
 
 const IMAGE_STATUS_READY = 'READY' as const
 const IMAGE_STATUS_PENDING = 'PENDING' as const
 
-function buildErrorPayload(code: string, message: string, details?: Record<string, unknown>) {
+function buildErrorPayload(
+  code: string,
+  message: string,
+  details?: Record<string, unknown>
+) {
   const requestId = randomUUID()
   console.error('[ingredient-image] error', { requestId, code, message, details })
   return { ok: false, error: { code, message, details, requestId } }
@@ -46,6 +52,18 @@ export async function GET(
   request: NextRequest,
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
+  if (areImagesDisabled()) {
+    return NextResponse.json({
+      ok: true,
+      id: null,
+      imageUrl: null,
+      imageStatus: 'NONE',
+      imageError: null,
+      imageGeneratedAt: null,
+      disabled: true,
+    })
+  }
+
   const resolved = await resolveParams(params)
   const id = Number(resolved.id)
   if (!Number.isFinite(id)) {
@@ -70,6 +88,17 @@ export async function POST(
   request: NextRequest,
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
+  if (areImagesDisabled()) {
+    const locale = await resolveRequestLocale(request)
+    return NextResponse.json(
+      buildErrorPayload(
+        'IMAGES_DISABLED',
+        locale === 'ja' ? '画像機能は一時停止中です' : 'Images are temporarily disabled'
+      ),
+      { status: 503 }
+    )
+  }
+
   const resolved = await resolveParams(params)
   const id = Number(resolved.id)
   if (!Number.isFinite(id)) {

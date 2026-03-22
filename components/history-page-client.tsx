@@ -1,10 +1,10 @@
 'use client'
 
-import Image from 'next/image'
 import { History, ScanLine, Search } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { AppShell } from '@/components/app-shell'
+import { ManagedImage } from '@/components/ui/managed-image'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -164,19 +164,26 @@ function RecentRecipeCard({
   locale: SupportedLocale
 }) {
   const t = useTranslations('historyPage')
-  const hasRemoteImage = !!item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
-
   return (
     <Link href={`/recipes/${item.recipeId}`}>
       <Card className="overflow-hidden rounded-[1.5rem] border-[#E9DDCF] bg-white/95 py-0 shadow-[0_10px_28px_rgba(28,25,23,0.08)] transition-colors hover:border-[#F3C998]">
         <div className="relative h-40 w-full overflow-hidden bg-[#F3EDE3]">
           {item.imageUrl ? (
-            <Image
+            <ManagedImage
               src={item.imageUrl}
               alt={item.recipeName}
               fill
               className="object-cover"
-              unoptimized={hasRemoteImage}
+              sizes="(max-width: 768px) 100vw, 33vw"
+              targetWidth={320}
+              targetQuality={65}
+              fallback={
+                <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#FFD6A8_0%,_#F6EBDD_65%,_#EFE7DA_100%)]">
+                  <span className="text-sm font-semibold uppercase tracking-[0.24em] text-[#B45309]">
+                    Locipe
+                  </span>
+                </div>
+              }
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#FFD6A8_0%,_#F6EBDD_65%,_#EFE7DA_100%)]">

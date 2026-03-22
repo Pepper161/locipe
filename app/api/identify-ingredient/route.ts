@@ -2,7 +2,6 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import type { Ingredient } from '@prisma/client'
 import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
-import { localizeRecipes } from '@/lib/recipes'
 import {
   invalidateIngredientCache,
   normalizeIngredientLabel,
@@ -424,7 +423,6 @@ export async function POST(request: NextRequest) {
       details?: Record<string, unknown>
     ) => {
       const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
-      const localizedFallback = localizeRecipes(fallbackRecipes, locale)
       const errorPayload = buildErrorPayload(code, errorMessage, details)
       return NextResponse.json({
         ...errorPayload,
@@ -435,7 +433,7 @@ export async function POST(request: NextRequest) {
         generationRequestId: null,
         generationPending: false,
         gemini: null,
-        recipes: localizedFallback,
+        recipeCount: fallbackRecipes.length,
       }, { status })
     }
 
@@ -728,8 +726,6 @@ CRITICAL:
         normalizedGeminiData.ingredientName
       )
 
-    const localizedRecipes = localizeRecipes(recipesForResponse, locale)
-
     return NextResponse.json({
       ok: true,
       ingredientName:
@@ -739,13 +735,11 @@ CRITICAL:
       generationRequestId: generationRequestId ?? null,
       generationPending,
       gemini: normalizedGeminiData,
-      recipes: localizedRecipes,
+      recipeCount: recipesForResponse.length,
     })
   } catch (error) {
     console.error('Gemini API error:', error)
-    const locale = await resolveRequestLocale(request)
     const fallbackRecipes = await fetchFallbackRecipes(MAX_RECIPES, [])
-    const localizedFallback = localizeRecipes(fallbackRecipes, locale)
     const errorPayload = buildErrorPayload(
       'INTERNAL',
       '食材の特定に失敗しました。もう一度お試しください。'
@@ -758,12 +752,10 @@ CRITICAL:
       generationRequestId: null,
       generationPending: false,
       gemini: null,
-      recipes: localizedFallback,
+      recipeCount: fallbackRecipes.length,
     }, { status: 500 })
   } finally {
     const requestMs = Date.now() - requestStart
     console.info('[identify-ingredient] request finished', { ms: requestMs })
   }
 }
-
-
