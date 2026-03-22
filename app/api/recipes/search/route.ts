@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { resolveRequestLocale } from '@/lib/request-locale'
 
-const DEFAULT_SEARCH_LIMIT = 12
-const MAX_SEARCH_LIMIT = 48
+const DEFAULT_SEARCH_LIMIT = 8
+const MAX_SEARCH_LIMIT = 24
 
 export async function GET(request: NextRequest) {
   try {

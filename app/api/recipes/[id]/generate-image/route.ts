@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { generateRecipeImage } from '@/lib/ai/generateRecipeImage'
+import { areImagesDisabled } from '@/lib/image-delivery'
 import { prisma } from '@/lib/prisma'
 import { resolveRequestLocale } from '@/lib/request-locale'
 
@@ -54,6 +55,15 @@ export async function GET(
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
   try {
+    if (areImagesDisabled()) {
+      return NextResponse.json({
+        status: 'NONE',
+        imageUrl: null,
+        error: null,
+        disabled: true,
+      })
+    }
+
     const locale = await resolveRequestLocale(request)
     const resolved = await params
     const recipeId = Number(resolved.id)
@@ -93,6 +103,17 @@ export async function POST(
 ) {
   try {
     const locale = await resolveRequestLocale(request)
+    if (areImagesDisabled()) {
+      return NextResponse.json(
+        {
+          status: 'FAILED',
+          error: getErrorMessage(locale, 'generationFailed'),
+          disabled: true,
+        },
+        { status: 503 }
+      )
+    }
+
     const resolved = await params
     const recipeId = Number(resolved.id)
     if (!Number.isFinite(recipeId)) {

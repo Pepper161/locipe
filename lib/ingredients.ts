@@ -1,21 +1,22 @@
 import { Ingredient, Prisma } from '@prisma/client'
 
 import { prisma } from './prisma'
-import { localizeIngredientName, localizeRecipes } from './recipes'
-import type {
-  LocalizedRecipe,
-  RecipeWithIngredients,
-  SupportedLocale,
-} from './types'
+import { localizeIngredientName } from './recipes'
+import {
+  localizeRecipeSummaries,
+  recipeSummarySelect,
+  type LocalizedRecipeSummary,
+} from './recipe-summary'
+import type { SupportedLocale } from './types'
 
 export interface IngredientRecipeSearchResult {
-  ingredients: Ingredient[]
-  recipes: LocalizedRecipe[]
+  ingredients: Array<Pick<Ingredient, 'id' | 'name' | 'nameJa' | 'aliases'>>
+  recipes: LocalizedRecipeSummary[]
   totalCount: number
 }
 
 export interface IngredientRecipeLookupResult {
-  recipes: LocalizedRecipe[]
+  recipes: LocalizedRecipeSummary[]
 }
 
 type IngredientCache = {
@@ -182,31 +183,11 @@ export async function findRecipesByIngredientTerms(
 
   const ingredients = await prisma.ingredient.findMany({
     where,
-    include: {
-      recipeIngredients: {
-        include: {
-          recipe: {
-            include: {
-              recipeIngredients: {
-                include: {
-                  ingredient: {
-                    select: {
-                      id: true,
-                      name: true,
-                      nameJa: true,
-                      aliases: true,
-                      imageUrl: true,
-                      imageStatus: true,
-                      imageError: true,
-                      imageGeneratedAt: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+    select: {
+      id: true,
+      name: true,
+      nameJa: true,
+      aliases: true,
     },
     orderBy: {
       updatedAt: 'desc',
@@ -217,21 +198,25 @@ export async function findRecipesByIngredientTerms(
     return { ingredients: [], recipes: [], totalCount: 0 }
   }
 
-  const recipeMap = new Map<number, RecipeWithIngredients>()
+  const ingredientIds = ingredients.map((ingredient) => ingredient.id)
+  const recipeWhere: Prisma.RecipeWhereInput = {
+    OR: [
+      { recipeIngredients: { some: { ingredientId: { in: ingredientIds } } } },
+      { generationIngredientId: { in: ingredientIds } },
+    ],
+  }
 
-  ingredients.forEach((ingredient) => {
-    ingredient.recipeIngredients.forEach(({ recipe }) => {
-      if (!recipeMap.has(recipe.id)) {
-        recipeMap.set(recipe.id, recipe as RecipeWithIngredients)
-      }
-    })
-  })
-
-  const sortedRecipes = Array.from(recipeMap.values()).sort((a, b) => {
-    const aTime = new Date(a.updatedAt).getTime()
-    const bTime = new Date(b.updatedAt).getTime()
-    return bTime - aTime
-  })
+  const [recipes, totalCount] = await prisma.$transaction([
+    prisma.recipe.findMany({
+      where: recipeWhere,
+      select: recipeSummarySelect,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    }),
+    prisma.recipe.count({
+      where: recipeWhere,
+    }),
+  ])
 
   const localizedIngredients = ingredients.map((ingredient) => ({
     ...ingredient,
@@ -240,8 +225,8 @@ export async function findRecipesByIngredientTerms(
 
   return {
     ingredients: localizedIngredients,
-    recipes: localizeRecipes(sortedRecipes.slice(0, limit), locale),
-    totalCount: sortedRecipes.length,
+    recipes: localizeRecipeSummaries(recipes, locale),
+    totalCount,
   }
 }
 
@@ -261,29 +246,10 @@ export async function findRecipesByIngredientId(
         { generationIngredientId: ingredientId },
       ],
     },
-    include: {
-      recipeIngredients: {
-        include: {
-          ingredient: {
-            select: {
-              id: true,
-              name: true,
-              nameJa: true,
-              aliases: true,
-              imageUrl: true,
-              imageStatus: true,
-              imageError: true,
-              imageGeneratedAt: true,
-            },
-          },
-        },
-      },
-    },
-    orderBy: {
-      updatedAt: 'desc',
-    },
+    select: recipeSummarySelect,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     take: limit,
   })
 
-  return { recipes: localizeRecipes(recipes, locale) }
+  return { recipes: localizeRecipeSummaries(recipes, locale) }
 }

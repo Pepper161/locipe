@@ -9,9 +9,11 @@ import { ArrowLeft, Loader2, MapPin, Minus, Plus, Users } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
 import { Badge } from '@/components/ui/badge'
+import { ManagedImage } from '@/components/ui/managed-image'
 import { Button } from '@/components/ui/button'
 import { IngredientDetailDialog } from '@/components/ingredient-detail-dialog'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { areImagesDisabled, optimizeImageUrl } from '@/lib/image-delivery'
 import { addRecentViewedRecipe } from '@/lib/storage/history'
 import type { LocalizedRecipe, NearbyStore, SupportedLocale } from '@/lib/types'
 
@@ -29,10 +31,6 @@ type RecipeDetailClientProps = {
   recipe: RecipeDetail
 }
 
-function isRemoteImage(url?: string | null) {
-  return !!url && /^https?:\/\//i.test(url)
-}
-
 export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const locale = useLocale() as SupportedLocale
   const t = useTranslations('recipeDetail')
@@ -46,8 +44,6 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const [imageError, setImageError] = useState<string | null>(recipe.imageError ?? null)
   const pollAttemptsRef = useRef(0)
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const generationDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const hasRequestedImageRef = useRef(false)
   const [servingMultiplier, setServingMultiplier] = useState(1)
   const [isFindingStore, setIsFindingStore] = useState(false)
   const [isLoadingStores, setIsLoadingStores] = useState(false)
@@ -68,6 +64,7 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
   const lastCapturedRecipeKeyRef = useRef<string | null>(null)
+  const imagesDisabled = areImagesDisabled()
 
   const applyImageStatus = useCallback(
     (payload: {
@@ -85,7 +82,7 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   )
 
   const startPollingImage = useCallback(() => {
-    if (pollAttemptsRef.current >= 10) {
+    if (pollAttemptsRef.current >= 6) {
       setImageStatus('FAILED')
       setImageError(tCommon('imageGenerationTimeout'))
       return
@@ -117,74 +114,21 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
         setImageStatus('FAILED')
         setImageError(tCommon('imageGenerationFailed'))
       }
-    }, 3000)
+    }, 5000)
   }, [applyImageStatus, recipe.id, tCommon])
 
-  const triggerImageGeneration = useCallback(() => {
-    pollAttemptsRef.current = 0
-    setImageStatus('PENDING')
-    setImageError(null)
-
-    const run = async () => {
-      try {
-        const res = await fetch(`/api/recipes/${recipe.id}/generate-image`, {
-          method: 'POST',
-        })
-        if (!res.ok) {
-          throw new Error('Failed to request image generation')
-        }
-        const data = await res.json()
-        const status = applyImageStatus({
-          status: data.status,
-          imageUrl: data.imageUrl,
-          error: data.error,
-        })
-
-        if (status === 'PENDING') {
-          startPollingImage()
-        }
-      } catch (error) {
-        console.error('Image generation trigger error', error)
-        setImageStatus('FAILED')
-        setImageError(tCommon('imageGenerationFailed'))
-      }
-    }
-
-    void run()
-  }, [applyImageStatus, recipe.id, startPollingImage, tCommon])
-
   useEffect(() => {
     if (imageUrl) return
-    if (hasRequestedImageRef.current) return
-    if (imageStatus === 'NONE' || imageStatus === 'FAILED') {
-      hasRequestedImageRef.current = true
-      generationDelayRef.current = setTimeout(() => {
-        triggerImageGeneration()
-      }, 1200)
-    }
-
-    return () => {
-      if (generationDelayRef.current) {
-        clearTimeout(generationDelayRef.current)
-      }
-    }
-  }, [imageStatus, imageUrl, triggerImageGeneration])
-
-  useEffect(() => {
-    if (imageUrl) return
+    if (imagesDisabled) return
     if (imageStatus === 'PENDING') {
-      hasRequestedImageRef.current = true
       startPollingImage()
     }
-  }, [imageStatus, imageUrl, startPollingImage])
+  }, [imageStatus, imageUrl, imagesDisabled, startPollingImage])
 
   useEffect(() => {
     return () => {
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current)
-      }
-      if (generationDelayRef.current) {
-        clearTimeout(generationDelayRef.current)
       }
     }
   }, [])
@@ -200,7 +144,12 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
       recipeId: recipe.id,
       recipeName: recipe.name,
       region: recipe.region ?? null,
-      imageUrl: imageUrl ?? recipe.imageUrl ?? null,
+      imageUrl: areImagesDisabled()
+        ? null
+        : optimizeImageUrl(imageUrl ?? recipe.imageUrl ?? null, {
+            width: 240,
+            quality: 60,
+          }),
     })
     lastCapturedRecipeKeyRef.current = captureKey
   }, [imageUrl, locale, recipe])
@@ -361,14 +310,21 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
 
           <div className="relative h-80 w-full overflow-hidden rounded-lg bg-gray-100">
             {imageUrl ? (
-              <Image
+              <ManagedImage
                 src={imageUrl}
                 alt={recipe.name}
                 fill
                 className="object-cover"
-                unoptimized={isRemoteImage(imageUrl)}
+                sizes="(max-width: 768px) 100vw, 960px"
+                targetWidth={960}
+                targetQuality={75}
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                    {tCommon('imagePlaceholder')}
+                  </div>
+                }
               />
-            ) : imageStatus === 'PENDING' ? (
+            ) : imageStatus === 'PENDING' && !imagesDisabled ? (
               <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">
                 <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
                 <span>{tCommon('imageGenerating')}</span>

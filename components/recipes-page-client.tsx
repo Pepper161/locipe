@@ -1,20 +1,20 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
-import Image from 'next/image'
+import { FormEvent, useEffect, useMemo, useState, useTransition } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
 import { Compass, Loader2, Search } from 'lucide-react'
-import toast, { Toaster } from 'react-hot-toast'
 
 import { AppShell } from '@/components/app-shell'
+import { ManagedImage } from '@/components/ui/managed-image'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Link, useRouter } from '@/i18n/navigation'
+import type { LocalizedRecipeSummary } from '@/lib/recipe-summary'
 import { addRecentSearch } from '@/lib/storage/history'
-import type { LocalizedRecipe, SupportedLocale } from '@/lib/types'
+import type { SupportedLocale } from '@/lib/types'
 
 type ExploreIngredient = {
   id: number
@@ -23,17 +23,16 @@ type ExploreIngredient = {
 }
 
 type RecipesPageClientProps = {
-  exploreRecipes: LocalizedRecipe[]
+  exploreRecipes: LocalizedRecipeSummary[]
   exploreIngredients: ExploreIngredient[]
   exploreTotalCount: number
   exploreLimit: number
+  searchRecipes: LocalizedRecipeSummary[]
+  searchTotalCount: number
+  searchHasMore: boolean
 }
 
-const DISCOVERY_PAGE_SIZE = 12
-
-function isRemoteImage(url?: string | null) {
-  return !!url && /^https?:\/\//i.test(url)
-}
+const DISCOVERY_PAGE_SIZE = 8
 
 function getIngredientInitial(name: string) {
   const trimmed = name.trim()
@@ -41,7 +40,7 @@ function getIngredientInitial(name: string) {
   return trimmed.charAt(0).toUpperCase()
 }
 
-function RecipeCard({ recipe }: { recipe: LocalizedRecipe }) {
+function RecipeCard({ recipe }: { recipe: LocalizedRecipeSummary }) {
   const t = useTranslations('recipesList')
 
   return (
@@ -49,12 +48,21 @@ function RecipeCard({ recipe }: { recipe: LocalizedRecipe }) {
       <Card className="overflow-hidden rounded-[1.35rem] border-[#EEE4D8] bg-white/95 py-0 shadow-[0_10px_24px_rgba(28,25,23,0.07)] transition-transform duration-200 hover:-translate-y-0.5">
         <div className="relative h-32 w-full overflow-hidden bg-[#F3EDE3] sm:h-36 lg:h-40">
           {recipe.imageUrl ? (
-            <Image
+            <ManagedImage
               src={recipe.imageUrl}
               alt={recipe.name}
               fill
               className="object-cover"
-              unoptimized={isRemoteImage(recipe.imageUrl)}
+              sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
+              targetWidth={320}
+              targetQuality={70}
+              fallback={
+                <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#FFD6A8_0%,_#F6EBDD_65%,_#EFE7DA_100%)]">
+                  <span className="text-sm font-semibold uppercase tracking-[0.24em] text-[#B45309]">
+                    Locipe
+                  </span>
+                </div>
+              }
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#FFD6A8_0%,_#F6EBDD_65%,_#EFE7DA_100%)]">
@@ -93,7 +101,7 @@ function RecipeCard({ recipe }: { recipe: LocalizedRecipe }) {
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#78716C]">
             <span>{t('servings', { count: recipe.baseServings })}</span>
             <span>•</span>
-            <span>{t('ingredientsCount', { count: recipe.recipeIngredients.length })}</span>
+            <span>{t('ingredientsCount', { count: recipe.ingredientCount })}</span>
           </div>
           <div className="text-xs font-medium text-[#C2410C]">{t('exploreOpenRecipe')}</div>
         </CardContent>
@@ -107,6 +115,9 @@ export function RecipesPageClient({
   exploreIngredients,
   exploreTotalCount,
   exploreLimit,
+  searchRecipes,
+  searchTotalCount,
+  searchHasMore,
 }: RecipesPageClientProps) {
   const t = useTranslations('recipesList')
   const locale = useLocale() as SupportedLocale
@@ -118,11 +129,8 @@ export function RecipesPageClient({
     DISCOVERY_PAGE_SIZE
   )
 
-  const [recipes, setRecipes] = useState<LocalizedRecipe[]>([])
-  const [isLoading, setIsLoading] = useState<boolean>(!!ingredient)
   const [searchTerm, setSearchTerm] = useState(ingredient)
-  const [searchTotalCount, setSearchTotalCount] = useState<number>(0)
-  const [searchHasMore, setSearchHasMore] = useState(false)
+  const [isPending, startTransition] = useTransition()
 
   const buildRecipesHref = (nextLimit: number, nextIngredient?: string) => {
     const params = new URLSearchParams()
@@ -140,70 +148,6 @@ export function RecipesPageClient({
     setSearchTerm(ingredient)
   }, [ingredient])
 
-  useEffect(() => {
-    if (!ingredient) {
-      setRecipes([])
-      setIsLoading(false)
-      setSearchTotalCount(0)
-      setSearchHasMore(false)
-      return
-    }
-
-    let cancelled = false
-
-    const fetchRecipes = async () => {
-      setIsLoading(true)
-
-      try {
-        const response = await fetch(
-          `/api/recipes/search?ingredient=${encodeURIComponent(
-            ingredient
-          )}&locale=${encodeURIComponent(locale)}&limit=${encodeURIComponent(
-            String(currentLimit)
-          )}`
-        )
-
-        if (!response.ok) {
-          throw new Error(t('toasts.fetchError'))
-        }
-
-        const data = (await response.json()) as {
-          recipes?: LocalizedRecipe[]
-          totalCount?: number
-          hasMore?: boolean
-        }
-
-        if (cancelled) {
-          return
-        }
-
-        const nextRecipes = data.recipes ?? []
-        setRecipes(nextRecipes)
-        setSearchTotalCount(data.totalCount ?? nextRecipes.length)
-        setSearchHasMore(Boolean(data.hasMore))
-
-        if (nextRecipes.length === 0) {
-          toast.error(t('toasts.notFound'))
-        }
-      } catch (error) {
-        console.error('Error:', error)
-        if (!cancelled) {
-          toast.error(t('toasts.genericError'))
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    fetchRecipes()
-
-    return () => {
-      cancelled = true
-    }
-  }, [currentLimit, ingredient, locale, t])
-
   const quickIngredients = useMemo(() => exploreIngredients.slice(0, 6), [exploreIngredients])
   const formattedIngredient =
     ingredient.length > 0
@@ -215,7 +159,9 @@ export function RecipesPageClient({
     const trimmed = searchTerm.trim()
 
     if (!trimmed) {
-      router.push(buildRecipesHref(DISCOVERY_PAGE_SIZE))
+      startTransition(() => {
+        router.push(buildRecipesHref(DISCOVERY_PAGE_SIZE))
+      })
       return
     }
 
@@ -226,7 +172,9 @@ export function RecipesPageClient({
       source: 'explore-search',
     })
 
-    router.push(buildRecipesHref(DISCOVERY_PAGE_SIZE, trimmed))
+    startTransition(() => {
+      router.push(buildRecipesHref(DISCOVERY_PAGE_SIZE, trimmed))
+    })
   }
 
   const renderSearchShell = () => (
@@ -286,7 +234,7 @@ export function RecipesPageClient({
   )
 
   const renderSearchResults = () => {
-    if (isLoading) {
+    if (isPending) {
       return (
         <div className="flex min-h-[320px] items-center justify-center rounded-[1.75rem] border border-[#F0E7DA] bg-white/80">
           <Loader2 className="h-8 w-8 animate-spin text-[#E87722]" />
@@ -294,7 +242,7 @@ export function RecipesPageClient({
       )
     }
 
-    if (recipes.length === 0) {
+    if (searchRecipes.length === 0) {
       return (
         <Card className="rounded-[1.75rem] border-[#E9DDCF] bg-white/95 py-0 shadow-[0_18px_48px_rgba(28,25,23,0.08)]">
           <CardContent className="flex flex-col items-center gap-5 px-6 py-12 text-center">
@@ -321,8 +269,8 @@ export function RecipesPageClient({
             <h3 className="text-xl font-bold text-[#292524]">{t('searchResultsTitle')}</h3>
             <p className="mt-1 text-sm text-[#78716C]">
               {t('showingCount', {
-                shown: recipes.length,
-                total: Math.max(searchTotalCount, recipes.length),
+                shown: searchRecipes.length,
+                total: Math.max(searchTotalCount, searchRecipes.length),
               })}
             </p>
           </div>
@@ -335,7 +283,7 @@ export function RecipesPageClient({
           </Button>
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4 xl:grid-cols-4">
-          {recipes.map((recipe) => (
+          {searchRecipes.map((recipe) => (
             <RecipeCard key={recipe.id} recipe={recipe} />
           ))}
         </div>
@@ -444,13 +392,6 @@ export function RecipesPageClient({
 
   return (
     <AppShell title={t('exploreTitle')}>
-      <Toaster
-        position="top-center"
-        toastOptions={{
-          duration: 5000,
-        }}
-      />
-
       <div className="space-y-6">
         {renderSearchShell()}
         {ingredient ? renderSearchResults() : renderExplore()}

@@ -2,8 +2,15 @@ import type { Prisma } from '@prisma/client'
 import { unstable_cache } from 'next/cache'
 
 import { RecipesPageClient } from '@/components/recipes-page-client'
+import { findRecipesByIngredientTerms } from '@/lib/ingredients'
 import { prisma } from '@/lib/prisma'
-import { localizeIngredientName, localizeRecipes, normalizeLocale } from '@/lib/recipes'
+import {
+  localizeRecipeSummaries,
+  recipeSummarySelect,
+  type LocalizedRecipeSummary,
+} from '@/lib/recipe-summary'
+import { localizeIngredientName, normalizeLocale } from '@/lib/recipes'
+import type { SupportedLocale } from '@/lib/types'
 
 type RecipesPageProps = {
   params: { locale: string } | Promise<{ locale: string }>
@@ -12,19 +19,10 @@ type RecipesPageProps = {
     | Promise<{ ingredient?: string; limit?: string }>
 }
 
-const DEFAULT_EXPLORE_LIMIT = 12
-const MAX_EXPLORE_LIMIT = 48
+export const revalidate = 300
 
-const ingredientSelect = {
-  id: true,
-  name: true,
-  nameJa: true,
-  aliases: true,
-  imageUrl: true,
-  imageStatus: true,
-  imageError: true,
-  imageGeneratedAt: true,
-} as const
+const DEFAULT_EXPLORE_LIMIT = 8
+const MAX_EXPLORE_LIMIT = 24
 
 type IngredientUsageCountRow = {
   ingredientId: number
@@ -57,6 +55,55 @@ function parseLimit(rawValue?: string): number {
 
   return Math.min(Math.max(Math.trunc(parsed), DEFAULT_EXPLORE_LIMIT), MAX_EXPLORE_LIMIT)
 }
+
+const getCachedExploreRecipes = unstable_cache(
+  async (
+    limit: number,
+    locale: SupportedLocale
+  ): Promise<{ recipes: LocalizedRecipeSummary[]; totalCount: number }> => {
+    const [recipes, totalCount] = await prisma.$transaction([
+      prisma.recipe.findMany({
+        select: recipeSummarySelect,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+      }),
+      prisma.recipe.count(),
+    ])
+
+    return {
+      recipes: localizeRecipeSummaries(recipes, locale),
+      totalCount,
+    }
+  },
+  ['explore-recipes'],
+  { revalidate: 300 }
+)
+
+const getCachedIngredientSearch = unstable_cache(
+  async (
+    ingredientQuery: string,
+    limit: number,
+    locale: SupportedLocale
+  ): Promise<{
+    recipes: LocalizedRecipeSummary[]
+    totalCount: number
+    hasMore: boolean
+  }> => {
+    const { recipes, totalCount } = await findRecipesByIngredientTerms(
+      [ingredientQuery],
+      limit,
+      locale
+    )
+
+    return {
+      recipes,
+      totalCount,
+      hasMore: totalCount > recipes.length,
+    }
+  },
+  ['ingredient-search'],
+  { revalidate: 300 }
+)
 
 const getCachedExploreIngredientSummary = unstable_cache(
   async (): Promise<ExploreIngredientSummary[]> => {
@@ -174,36 +221,32 @@ export default async function RecipesPage({
   const exploreLimit = parseLimit(resolvedSearchParams?.limit)
   const ingredientQuery = resolvedSearchParams?.ingredient?.trim()
 
+  const exploreIngredientSummary = ingredientQuery
+    ? []
+    : await getCachedExploreIngredientSummary()
+
   if (ingredientQuery) {
+    const searchResult = await getCachedIngredientSearch(
+      ingredientQuery,
+      exploreLimit,
+      locale
+    )
+
     return (
       <RecipesPageClient
         exploreRecipes={[]}
         exploreIngredients={[]}
         exploreTotalCount={0}
         exploreLimit={exploreLimit}
+        searchRecipes={searchResult.recipes}
+        searchTotalCount={searchResult.totalCount}
+        searchHasMore={searchResult.hasMore}
       />
     )
   }
 
-  const recipesQuery = prisma.recipe.findMany({
-    include: {
-      recipeIngredients: {
-        include: {
-          ingredient: {
-            select: ingredientSelect,
-          },
-        },
-      },
-    },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    take: exploreLimit,
-  })
-
-  const totalRecipesQuery = prisma.recipe.count()
-
-  const [[recipes, totalRecipes], exploreIngredientSummary] = await Promise.all([
-    prisma.$transaction([recipesQuery, totalRecipesQuery]),
-    getCachedExploreIngredientSummary(),
+  const [{ recipes, totalCount: totalRecipes }] = await Promise.all([
+    getCachedExploreRecipes(exploreLimit, locale),
   ])
 
   const exploreIngredients = exploreIngredientSummary
@@ -215,10 +258,13 @@ export default async function RecipesPage({
 
   return (
     <RecipesPageClient
-      exploreRecipes={localizeRecipes(recipes, locale)}
+      exploreRecipes={recipes}
       exploreIngredients={exploreIngredients}
       exploreTotalCount={totalRecipes}
       exploreLimit={exploreLimit}
+      searchRecipes={[]}
+      searchTotalCount={0}
+      searchHasMore={false}
     />
   )
 }

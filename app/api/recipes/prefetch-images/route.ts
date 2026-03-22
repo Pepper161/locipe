@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 
 import { generateRecipeImage } from '@/lib/ai/generateRecipeImage'
+import { areImagesDisabled } from '@/lib/image-delivery'
 import { prisma } from '@/lib/prisma'
 
 export const runtime = 'nodejs'
@@ -16,6 +17,10 @@ const IMAGE_STATUS_PENDING = 'PENDING' as const
 
 export async function POST(request: NextRequest) {
   try {
+    if (areImagesDisabled()) {
+      return NextResponse.json({ scheduled: [], skipped: [], disabled: true })
+    }
+
     const payload = (await request.json()) as PrefetchPayload
     const ids = Array.isArray(payload?.recipeIds)
       ? payload.recipeIds.filter((id) => Number.isFinite(id))

@@ -1,12 +1,16 @@
 import { notFound } from 'next/navigation'
+import { unstable_cache } from 'next/cache'
 
 import { RecipeDetailClient } from '@/components/recipe-detail-client'
 import { prisma } from '@/lib/prisma'
 import { localizeRecipe, normalizeLocale } from '@/lib/recipes'
+import type { SupportedLocale } from '@/lib/types'
 
 type RecipePageProps = {
   params: { locale: string; id: string } | Promise<{ locale: string; id: string }>
 }
+
+export const revalidate = 60
 
 const ingredientSelect = {
   id: true,
@@ -34,6 +38,36 @@ async function resolveParams(
   return params
 }
 
+const getCachedRecipeDetail = unstable_cache(
+  async (recipeId: number, locale: SupportedLocale) => {
+    const recipe = await prisma.recipe.findUnique({
+      where: { id: recipeId },
+      include: {
+        recipeIngredients: {
+          include: {
+            ingredient: {
+              select: ingredientSelect,
+            },
+          },
+          orderBy: {
+            ingredient: {
+              name: 'asc',
+            },
+          },
+        },
+      },
+    })
+
+    if (!recipe) {
+      return null
+    }
+
+    return localizeRecipe(recipe, locale)
+  },
+  ['recipe-detail'],
+  { revalidate: 60 }
+)
+
 export default async function RecipeDetailPage({ params }: RecipePageProps) {
   const resolvedParams = await resolveParams(params)
   const locale = normalizeLocale(resolvedParams.locale)
@@ -43,27 +77,11 @@ export default async function RecipeDetailPage({ params }: RecipePageProps) {
     notFound()
   }
 
-  const recipe = await prisma.recipe.findUnique({
-    where: { id: recipeId },
-    include: {
-      recipeIngredients: {
-        include: {
-          ingredient: {
-            select: ingredientSelect,
-          },
-        },
-        orderBy: {
-          ingredient: {
-            name: 'asc',
-          },
-        },
-      },
-    },
-  })
+  const recipe = await getCachedRecipeDetail(recipeId, locale)
 
   if (!recipe) {
     notFound()
   }
 
-  return <RecipeDetailClient recipe={localizeRecipe(recipe, locale)} />
+  return <RecipeDetailClient recipe={recipe} />
 }

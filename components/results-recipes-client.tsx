@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Image from 'next/image'
 import { Loader2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
 import { Link } from '@/i18n/navigation'
 import { GenerateMoreRecipesButton } from '@/components/generate-more-recipes-button'
-import type { LocalizedRecipe } from '@/lib/types'
+import { ManagedImage } from '@/components/ui/managed-image'
+import type { LocalizedRecipeSummary } from '@/lib/recipe-summary'
 
 type PollState = 'idle' | 'pending' | 'done' | 'timeout'
 
@@ -20,7 +20,7 @@ type GhostCopy = {
 }
 
 type ResultsRecipesClientProps = {
-  initialRecipes: LocalizedRecipe[]
+  initialRecipes: LocalizedRecipeSummary[]
   ingredientId?: number | null
   generationRequestId?: number | null
   generationPending?: boolean
@@ -28,6 +28,7 @@ type ResultsRecipesClientProps = {
   initialIsGenerating?: boolean
   initialCurrentCount?: number
   initialTargetCount?: number
+  initialDataLoaded?: boolean
   hasQuery: boolean
   generateIngredientName?: string | null
   userHints?: string | null
@@ -40,10 +41,6 @@ function renderSpiceIcons(level: number) {
   }
   const capped = Math.min(level, 5)
   return '🌶'.repeat(capped)
-}
-
-function isRemoteImage(url?: string | null) {
-  return !!url && /^https?:\/\//i.test(url)
 }
 
 function usePrefersReducedMotion() {
@@ -76,6 +73,7 @@ export function ResultsRecipesClient({
   initialIsGenerating = generationPending,
   initialCurrentCount,
   initialTargetCount = 4,
+  initialDataLoaded = false,
   hasQuery,
   generateIngredientName,
   userHints,
@@ -83,7 +81,7 @@ export function ResultsRecipesClient({
 }: ResultsRecipesClientProps) {
   const t = useTranslations('results')
   const tCommon = useTranslations('common')
-  const [recipes, setRecipes] = useState<LocalizedRecipe[]>(initialRecipes)
+  const [recipes, setRecipes] = useState<LocalizedRecipeSummary[]>(initialRecipes)
   const [currentCount, setCurrentCount] = useState<number>(
     Number.isFinite(initialCurrentCount)
       ? Number(initialCurrentCount)
@@ -112,17 +110,13 @@ export function ResultsRecipesClient({
   const [pollState, setPollState] = useState<PollState>(
     shouldPoll ? 'pending' : 'idle'
   )
-  const [initialFetchDone, setInitialFetchDone] = useState(false)
-  const recipesRef = useRef(recipes)
-  const lastFetchedLengthRef = useRef<number>(initialRecipes.length)
+  const [initialFetchDone, setInitialFetchDone] = useState(initialDataLoaded)
   const previousRecipesLengthRef = useRef<number>(initialRecipes.length)
   const [retryKey, setRetryKey] = useState(0)
   const seenRecipeIdsRef = useRef<Set<number | string>>(
     new Set(initialRecipes.map((recipe) => recipe.id))
   )
   const hasLoadedMoreRef = useRef(false)
-  const prefetchedImageIdsRef = useRef<Set<number | string>>(new Set())
-  const prefetchRefreshLockRef = useRef(false)
   const currentRequestIdRef = useRef<number | null>(generationRequestId ?? null)
   const manualGeneratingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -130,7 +124,6 @@ export function ResultsRecipesClient({
     (...args: unknown[]) => {
       if (!isDev) return
       if (typeof window === 'undefined') return
-      // eslint-disable-next-line no-console
       console.log('[results-recipes]', ...args)
     },
     []
@@ -147,7 +140,7 @@ export function ResultsRecipesClient({
       })
       const params = new URLSearchParams({
         generationRequestId: String(generationRequestId),
-        limit: '20',
+        limit: '6',
       })
       if (ingredientId) {
         params.set('ingredientId', String(ingredientId))
@@ -164,7 +157,7 @@ export function ResultsRecipesClient({
         return null
       }
       const payload = (await response.json()) as {
-        recipes?: LocalizedRecipe[]
+        recipes?: LocalizedRecipeSummary[]
         nextCursor?: string | null
         currentCount?: number
         targetCount?: number
@@ -183,36 +176,8 @@ export function ResultsRecipesClient({
     [generationRequestId, ingredientId, locale, logDev]
   )
 
-  const applyRecipesSafe = useCallback(
-    (
-      incoming: LocalizedRecipe[],
-      options?: { allowEmpty?: boolean; source?: string }
-    ) => {
-      const source = options?.source ?? 'unknown'
-      const requestId = generationRequestId ?? null
-      if (currentRequestIdRef.current !== requestId) {
-        logDev('recipes:skip-stale', { source, requestId })
-        return
-      }
-      setRecipes((prev) => {
-        const allowEmpty = options?.allowEmpty ?? false
-        if (incoming.length === 0 && prev.length > 0 && !allowEmpty) {
-          logDev('recipes:keep', { source, incoming: 0, prev: prev.length })
-          return prev
-        }
-        logDev('recipes:set', {
-          source,
-          incoming: incoming.length,
-          prev: prev.length,
-        })
-        return incoming
-      })
-    },
-    [generationRequestId, logDev]
-  )
-
   const mergeRecipesSafe = useCallback(
-    (incoming: LocalizedRecipe[], options?: { source?: string }) => {
+    (incoming: LocalizedRecipeSummary[], options?: { source?: string }) => {
       const source = options?.source ?? 'unknown'
       const requestId = generationRequestId ?? null
       if (currentRequestIdRef.current !== requestId) {
@@ -253,21 +218,15 @@ export function ResultsRecipesClient({
     setManualGenerating(false)
   }, [generationRequestId])
 
-
   useEffect(() => {
     const nextId = generationRequestId ?? null
-    if (currentRequestIdRef.current === nextId) {
-      return
-    }
     currentRequestIdRef.current = nextId
-    setRecipes([])
+    setRecipes(initialRecipes)
     setJustAddedIds(new Set())
-    seenRecipeIdsRef.current = new Set()
-    prefetchedImageIdsRef.current = new Set()
+    seenRecipeIdsRef.current = new Set(initialRecipes.map((recipe) => recipe.id))
     hasConsumedPendingRef.current = false
-    prefetchRefreshLockRef.current = false
     hasLoadedMoreRef.current = false
-    previousRecipesLengthRef.current = 0
+    previousRecipesLengthRef.current = initialRecipes.length
     setManualGenerating(false)
     if (manualGeneratingTimeoutRef.current) {
       clearTimeout(manualGeneratingTimeoutRef.current)
@@ -279,16 +238,25 @@ export function ResultsRecipesClient({
     setCurrentCount(
       Number.isFinite(initialCurrentCount)
         ? Number(initialCurrentCount)
-        : 0
+        : initialRecipes.length
     )
     setTargetCount(initialTargetCount)
     setIsGenerating(initialIsGenerating)
-    setInitialFetchDone(false)
-    setPollState(nextId ? 'pending' : 'idle')
+    setInitialFetchDone(initialDataLoaded || !nextId)
+    setPollState(
+      nextId
+        ? initialIsGenerating || generationPending
+          ? 'pending'
+          : 'done'
+        : 'idle'
+    )
     setRetryKey((value) => value + 1)
     logDev('request:reset', { generationRequestId: nextId })
   }, [
+    initialDataLoaded,
+    initialRecipes,
     generationRequestId,
+    generationPending,
     initialCurrentCount,
     initialIsGenerating,
     initialNextCursor,
@@ -353,84 +321,6 @@ export function ResultsRecipesClient({
       </div>
     </div>
   ))
-
-  useEffect(() => {
-    recipesRef.current = recipes
-  }, [recipes])
-
-  useEffect(() => {
-    if (!generationRequestId) {
-      return
-    }
-    let cancelled = false
-    const run = async () => {
-      const payload = await fetchPage(null, 'initial-load')
-      if (!payload || cancelled) {
-        if (!cancelled) {
-          setInitialFetchDone(true)
-        }
-        return
-      }
-      const nextRecipes = Array.isArray(payload.recipes) ? payload.recipes : []
-      applyRecipesSafe(nextRecipes, {
-        allowEmpty: recipesRef.current.length === 0,
-        source: 'initial-load',
-      })
-      setNextCursor(payload.nextCursor ?? null)
-      if (Number.isFinite(payload.currentCount)) {
-        setCurrentCount(Number(payload.currentCount))
-      }
-      if (Number.isFinite(payload.targetCount)) {
-        setTargetCount(Number(payload.targetCount))
-      }
-      if (typeof payload.isGenerating === 'boolean') {
-        setIsGenerating(payload.isGenerating)
-      }
-      setInitialFetchDone(true)
-    }
-    void run()
-    return () => {
-      cancelled = true
-    }
-  }, [generationRequestId, fetchPage, applyRecipesSafe])
-
-  useEffect(() => {
-    if (!generationRequestId) return
-    const refresh = async () => {
-      const payload = await fetchPage(null, 'visibility-refresh')
-      if (!payload) return
-      const nextRecipes = Array.isArray(payload.recipes) ? payload.recipes : []
-      applyRecipesSafe(nextRecipes, { source: 'visibility-refresh' })
-      if (!hasLoadedMoreRef.current) {
-        setNextCursor(payload.nextCursor ?? null)
-      }
-      if (Number.isFinite(payload.currentCount)) {
-        setCurrentCount(Number(payload.currentCount))
-      }
-      if (Number.isFinite(payload.targetCount)) {
-        setTargetCount(Number(payload.targetCount))
-      }
-      if (typeof payload.isGenerating === 'boolean') {
-        setIsGenerating(payload.isGenerating)
-      }
-    }
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        setJustAddedIds(new Set())
-        void refresh()
-      }
-    }
-    const handleFocus = () => {
-      setJustAddedIds(new Set())
-      void refresh()
-    }
-    document.addEventListener('visibilitychange', handleVisibility)
-    window.addEventListener('focus', handleFocus)
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility)
-      window.removeEventListener('focus', handleFocus)
-    }
-  }, [generationRequestId, fetchPage])
 
   useEffect(() => {
     if (!warnOnLeave) return
@@ -513,89 +403,6 @@ export function ResultsRecipesClient({
   }, [recipes.length, manualGenerating])
 
   useEffect(() => {
-    if (recipes.length === 0) {
-      return
-    }
-    const prefetched = prefetchedImageIdsRef.current
-    const targetIds = recipes
-      .filter(
-        (recipe) =>
-          !recipe.imageUrl &&
-          (recipe.imageStatus === 'NONE' || recipe.imageStatus === 'FAILED') &&
-          !prefetched.has(recipe.id)
-      )
-      .map((recipe) => recipe.id)
-      .slice(0, 4)
-
-    if (targetIds.length === 0) {
-      return
-    }
-
-    const run = async () => {
-      try {
-        logDev('prefetch:request', {
-          recipeIds: targetIds,
-          generationRequestId: generationRequestId ?? null,
-        })
-        const response = await fetch('/api/recipes/prefetch-images', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            recipeIds: targetIds,
-            generationRequestId: generationRequestId ?? null,
-          }),
-        })
-        const data = await response.json().catch(() => null)
-        const scheduled = Array.isArray(data?.scheduled) ? data.scheduled : []
-        logDev('prefetch:response', {
-          recipeIds: targetIds,
-          status: response.status,
-          scheduled,
-          skipped: Array.isArray(data?.skipped) ? data.skipped : [],
-        })
-        if (scheduled.length > 0) {
-          const prefetched = prefetchedImageIdsRef.current
-          scheduled.forEach((id: number | string) => prefetched.add(id))
-        }
-        if (
-          !prefetchRefreshLockRef.current &&
-          response.ok &&
-          scheduled.length > 0
-        ) {
-          prefetchRefreshLockRef.current = true
-          const refreshPayload = await fetchPage(null, 'prefetch-refresh')
-          if (refreshPayload) {
-            const refreshed = Array.isArray(refreshPayload.recipes)
-              ? refreshPayload.recipes
-              : []
-            applyRecipesSafe(refreshed, { source: 'prefetch-refresh' })
-            if (!hasLoadedMoreRef.current) {
-              setNextCursor(refreshPayload.nextCursor ?? null)
-            }
-            if (Number.isFinite(refreshPayload.currentCount)) {
-              setCurrentCount(Number(refreshPayload.currentCount))
-            }
-            if (Number.isFinite(refreshPayload.targetCount)) {
-              setTargetCount(Number(refreshPayload.targetCount))
-            }
-            if (typeof refreshPayload.isGenerating === 'boolean') {
-              setIsGenerating(refreshPayload.isGenerating)
-            }
-          }
-          setTimeout(() => {
-            prefetchRefreshLockRef.current = false
-          }, 1500)
-        }
-      } catch (error) {
-        console.error('prefetch images failed', error)
-        logDev('prefetch:error', { recipeIds: targetIds, error })
-      }
-    }
-
-    void run()
-  }, [recipes, generationRequestId, logDev])
-
-  useEffect(() => {
     if (!shouldPoll) {
       return
     }
@@ -603,7 +410,6 @@ export function ResultsRecipesClient({
     let cancelled = false
     let attempts = 0
     let timer: NodeJS.Timeout | null = null
-    lastFetchedLengthRef.current = initialRecipes.length
 
     const stopPolling = (state: PollState) => {
       if (cancelled) return
@@ -617,11 +423,11 @@ export function ResultsRecipesClient({
 
     const scheduleNext = () => {
       if (cancelled) return
-      if (attempts >= 20) {
+      if (attempts >= 10) {
         stopPolling('timeout')
         return
       }
-      timer = setTimeout(runPoll, 2000)
+      timer = setTimeout(runPoll, 5000)
     }
 
     const runPoll = async () => {
@@ -649,8 +455,6 @@ export function ResultsRecipesClient({
         if (typeof payload?.isGenerating === 'boolean') {
           setIsGenerating(payload.isGenerating)
         }
-        lastFetchedLengthRef.current = nextRecipes.length
-
         mergeRecipesSafe(nextRecipes, { source: 'poll' })
 
         const resolvedTarget = Number.isFinite(payload?.targetCount)
@@ -874,13 +678,22 @@ export function ResultsRecipesClient({
             >
                 <div className="relative h-48 w-full bg-gray-100">
                   {recipe.imageUrl ? (
-                    <Image
+                    <ManagedImage
                       src={recipe.imageUrl}
                       alt={recipe.name}
                       fill
                       className="object-cover"
                       sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      unoptimized={isRemoteImage(recipe.imageUrl)}
+                      targetWidth={320}
+                      targetQuality={70}
+                      fallback={
+                        <div
+                          className="flex h-full w-full items-center justify-center text-sm"
+                          style={{ color: '#999' }}
+                        >
+                          {tCommon('imagePlaceholder')}
+                        </div>
+                      }
                     />
                   ) : recipe.imageStatus === 'PENDING' ? (
                     <div
@@ -888,7 +701,7 @@ export function ResultsRecipesClient({
                       style={{ color: '#999' }}
                     >
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>画像生成中...</span>
+                      <span>{tCommon('imageGenerating')}</span>
                     </div>
                   ) : (
                     <div
