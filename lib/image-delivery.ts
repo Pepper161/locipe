@@ -20,6 +20,17 @@ export function isRemoteImageUrl(url?: string | null) {
   return !!url && /^https?:\/\//i.test(url)
 }
 
+export function isVercelBlobUrl(url?: string | null) {
+  if (!url || !isRemoteImageUrl(url)) return false
+
+  try {
+    const parsed = new URL(url)
+    return parsed.hostname.endsWith('.public.blob.vercel-storage.com')
+  } catch {
+    return false
+  }
+}
+
 export function isSupabaseStorageUrl(url?: string | null) {
   if (!url || !isRemoteImageUrl(url)) return false
 
