@@ -93,7 +93,13 @@
     "locationArea": "Estimated area: {area}",
     "scanSectionEyebrow": "Current flow",
     "scanSectionTitle": "Capture an ingredient and continue to results",
-    "scanSectionDescription": "Upload behavior, optional hints, progress states, and results navigation stay identical to the home route."
+    "scanSectionDescription": "Upload behavior, optional hints, progress states, and results navigation stay identical to the home route.",
+    "cameraStarting": "Starting the camera...",
+    "cameraAlbumButton": "Choose from library",
+    "cameraCaptureButton": "Capture & scan",
+    "cameraStartPrompt": "Start camera",
+    "cameraPermissionError": "Could not access the camera. Please choose an image from the library.",
+    "cameraNotSupported": "Camera is not supported on this device. Please choose an image from the library."
   },
   "historyPage": {
     "title": "Recent history",

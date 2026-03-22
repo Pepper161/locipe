@@ -6,11 +6,11 @@ import { Toaster } from 'react-hot-toast'
 
 import { AppShell } from '@/components/app-shell'
 import { ClientErrorNotice } from '@/components/client-error-notice'
-import { ImageUpload } from '@/components/image-upload'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/i18n/navigation'
 import { useScanFlow } from '@/lib/use-scan-flow'
+import { ScanCamera } from '@/components/scan-camera'
 
 export default function ScanPage() {
   const t = useTranslations('scanPage')
@@ -77,7 +77,7 @@ export default function ScanPage() {
       )}
 
       <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-        <div className="space-y-4">
+        <div className="space-y-4 order-2 xl:order-1">
           <section className="overflow-hidden rounded-[2rem] border border-[#F0E7DA] bg-[linear-gradient(135deg,_rgba(255,247,237,0.98)_0%,_rgba(251,248,243,0.98)_55%,_rgba(255,237,212,0.9)_100%)] p-5 shadow-[0_20px_48px_rgba(28,25,23,0.08)] md:p-6">
             <div className="space-y-4">
               <div className="flex size-12 items-center justify-center rounded-2xl bg-[#FFF1DC] text-[#E87722]">
@@ -143,7 +143,7 @@ export default function ScanPage() {
           </section>
         </div>
 
-        <section className="rounded-[2rem] border border-[#F0E7DA] bg-white/88 p-4 shadow-[0_18px_48px_rgba(28,25,23,0.08)] md:p-5">
+        <section className="order-1 rounded-[2rem] border border-[#F0E7DA] bg-white/88 p-4 shadow-[0_18px_48px_rgba(28,25,23,0.08)] md:p-5 xl:order-2">
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#9C7A56]">
               {t('scanSectionEyebrow')}
@@ -157,7 +157,7 @@ export default function ScanPage() {
           </div>
 
           <div className="mt-5">
-            <ImageUpload onImageSelect={handleImageSelect} isLoading={isLoading} />
+            <ScanCamera onImageSelect={handleImageSelect} isLoading={isLoading} />
           </div>
 
           {apiError && (

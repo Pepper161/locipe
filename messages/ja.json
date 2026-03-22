@@ -93,7 +93,13 @@
     "locationArea": "推定エリア: {area}",
     "scanSectionEyebrow": "現在のフロー",
     "scanSectionTitle": "食材を撮影して結果へ進む",
-    "scanSectionDescription": "アップロード方法、ヒント入力、進捗表示、結果ページへの遷移はトップ画面と同じです。"
+    "scanSectionDescription": "アップロード方法、ヒント入力、進捗表示、結果ページへの遷移はトップ画面と同じです。",
+    "cameraStarting": "カメラを起動しています...",
+    "cameraAlbumButton": "アルバムを選ぶ",
+    "cameraCaptureButton": "撮影してスキャン",
+    "cameraStartPrompt": "カメラを起動",
+    "cameraPermissionError": "カメラにアクセスできませんでした。アルバムから画像を選んでください。",
+    "cameraNotSupported": "この端末ではカメラが利用できません。アルバムから画像を選んでください。"
   },
   "historyPage": {
     "title": "最近の履歴",
