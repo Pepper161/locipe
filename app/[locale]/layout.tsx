@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages } from 'next-intl/server'
-
+import { ensureLocale } from '@/lib/request-locale'
 type LocaleLayoutProps = {
   children: React.ReactNode
   params: Promise<{
@@ -9,8 +9,9 @@ type LocaleLayoutProps = {
 }
 
 export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
-  const { locale } = await params
-  const messages = await getMessages()
+  const { locale: rawLocale } = await params
+  const locale = ensureLocale(rawLocale)
+  const messages = await getMessages({ locale })
 
   return (
     <html lang={locale}>

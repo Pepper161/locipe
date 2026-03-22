@@ -3,9 +3,14 @@ import { put } from '@vercel/blob'
 const FALLBACK_PLACEHOLDER =
   'https://placehold.co/1024x768.png?text=Recipe+Image+Placeholder'
 
+type UploadImageOptions = {
+  contentType?: string
+}
+
 export async function uploadRecipeImage(
   imageBuffer: Buffer,
-  filename: string
+  filename: string,
+  options: UploadImageOptions = {}
 ): Promise<string> {
   const token = process.env.BLOB_READ_WRITE_TOKEN
 
@@ -21,7 +26,7 @@ export async function uploadRecipeImage(
   const blob = await put(safeName, imageBuffer, {
     access: 'public',
     token,
-    contentType: 'image/png',
+    contentType: options.contentType ?? 'image/png',
   })
 
   return blob.url

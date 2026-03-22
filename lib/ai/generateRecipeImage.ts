@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
+import sharp from 'sharp'
 
 import { prisma } from '../prisma'
 import { uploadRecipeImage } from '../storage/blob'
@@ -106,6 +107,14 @@ async function tryGenerateWithModel(
   }
 }
 
+async function optimizeGeneratedImage(buffer: Buffer) {
+  return sharp(buffer)
+    .rotate()
+    .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 72, effort: 4 })
+    .toBuffer()
+}
+
 export async function generateRecipeImage({ recipeId, forcePending }: Params) {
   const id = Number(recipeId)
   if (!Number.isFinite(id)) return null
@@ -165,7 +174,12 @@ export async function generateRecipeImage({ recipeId, forcePending }: Params) {
   }
 
   try {
-    const blobUrl = await uploadRecipeImage(result.buffer, `recipe-${id}-${Date.now()}.png`)
+    const optimizedBuffer = await optimizeGeneratedImage(result.buffer)
+    const blobUrl = await uploadRecipeImage(
+      optimizedBuffer,
+      `recipe-${id}-${Date.now()}.webp`,
+      { contentType: 'image/webp' }
+    )
 
     return prisma.recipe.update({
       where: { id },

@@ -3,7 +3,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import Image, { type ImageProps } from 'next/image'
 
-import { areImagesDisabled, optimizeImageUrl } from '@/lib/image-delivery'
+import {
+  areImagesDisabled,
+  isRemoteImageUrl,
+  optimizeImageUrl,
+} from '@/lib/image-delivery'
 
 type ManagedImageProps = Omit<ImageProps, 'src' | 'alt'> & {
   src?: string | null
@@ -37,6 +41,8 @@ export function ManagedImage({
   }, [src, targetQuality, targetWidth])
 
   const hasFailed = !!resolvedSrc && failedSrc === resolvedSrc
+  const bypassOptimizer =
+    process.env.NODE_ENV !== 'production' && isRemoteImageUrl(resolvedSrc)
 
   if (!resolvedSrc || hasFailed) {
     return <>{fallback}</>
@@ -49,6 +55,7 @@ export function ManagedImage({
       alt={alt}
       quality={quality ?? targetQuality}
       loading={loading ?? 'lazy'}
+      unoptimized={bypassOptimizer}
       onError={() => setFailedSrc(resolvedSrc)}
     />
   )
