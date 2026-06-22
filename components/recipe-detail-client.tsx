@@ -44,6 +44,7 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const [imageError, setImageError] = useState<string | null>(recipe.imageError ?? null)
   const pollAttemptsRef = useRef(0)
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const generationStartedRef = useRef(false)
   const [servingMultiplier, setServingMultiplier] = useState(1)
   const [isFindingStore, setIsFindingStore] = useState(false)
   const [isLoadingStores, setIsLoadingStores] = useState(false)
@@ -118,12 +119,49 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   }, [applyImageStatus, recipe.id, tCommon])
 
   useEffect(() => {
+    generationStartedRef.current = false
+  }, [recipe.id])
+
+  useEffect(() => {
     if (imageUrl) return
     if (imagesDisabled) return
     if (imageStatus === 'PENDING') {
       startPollingImage()
     }
   }, [imageStatus, imageUrl, imagesDisabled, startPollingImage])
+
+  useEffect(() => {
+    if (imageUrl) return
+    if (imagesDisabled) return
+    if (imageStatus !== 'NONE') return
+    if (generationStartedRef.current) return
+
+    generationStartedRef.current = true
+
+    const triggerImageGeneration = async () => {
+      try {
+        const res = await fetch(`/api/recipes/${recipe.id}/generate-image`, {
+          method: 'POST',
+        })
+        if (!res.ok) {
+          throw new Error('Failed to start image generation')
+        }
+
+        const data = await res.json()
+        applyImageStatus({
+          status: data.status,
+          imageUrl: data.imageUrl,
+          error: data.error,
+        })
+      } catch (error) {
+        console.error('Image generation start error', error)
+        setImageStatus('FAILED')
+        setImageError(tCommon('imageGenerationFailed'))
+      }
+    }
+
+    void triggerImageGeneration()
+  }, [applyImageStatus, imageStatus, imageUrl, imagesDisabled, recipe.id, tCommon])
 
   useEffect(() => {
     return () => {
