@@ -1,11 +1,11 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import { Link, useRouter } from '@/i18n/navigation'
-import { ArrowLeft, Loader2, MapPin, Minus, Plus, Users } from 'lucide-react'
+import { ArrowLeft, MapPin, Minus, Plus, Users } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
 import { Badge } from '@/components/ui/badge'
@@ -25,7 +25,6 @@ const NearbyStoresMap = dynamic(
 
 type RecipeDetail = LocalizedRecipe
 type RecipeIngredientItem = RecipeDetail['recipeIngredients'][number]
-type ImageStatusType = 'NONE' | 'PENDING' | 'READY' | 'FAILED'
 
 type RecipeDetailClientProps = {
   recipe: RecipeDetail
@@ -37,14 +36,7 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const tCommon = useTranslations('common')
   const router = useRouter()
 
-  const [imageStatus, setImageStatus] = useState<ImageStatusType>(
-    (recipe.imageStatus as ImageStatusType) ?? 'NONE'
-  )
-  const [imageUrl, setImageUrl] = useState<string | null>(recipe.imageUrl ?? null)
-  const [imageError, setImageError] = useState<string | null>(recipe.imageError ?? null)
-  const pollAttemptsRef = useRef(0)
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const generationStartedRef = useRef(false)
+  const imageUrl = recipe.imageUrl ?? null
   const [servingMultiplier, setServingMultiplier] = useState(1)
   const [isFindingStore, setIsFindingStore] = useState(false)
   const [isLoadingStores, setIsLoadingStores] = useState(false)
@@ -65,111 +57,6 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const mapsBrowserApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''
   const lastCapturedRecipeKeyRef = useRef<string | null>(null)
-  const imagesDisabled = areImagesDisabled()
-
-  const applyImageStatus = useCallback(
-    (payload: {
-      status?: ImageStatusType
-      imageUrl?: string | null
-      error?: string | null
-    }): ImageStatusType => {
-      const nextStatus = payload.status ?? 'NONE'
-      setImageStatus(nextStatus)
-      setImageUrl(payload.imageUrl ?? null)
-      setImageError(payload.error ?? null)
-      return nextStatus
-    },
-    []
-  )
-
-  const startPollingImage = useCallback(() => {
-    if (pollAttemptsRef.current >= 6) {
-      setImageStatus('FAILED')
-      setImageError(tCommon('imageGenerationTimeout'))
-      return
-    }
-
-    pollAttemptsRef.current += 1
-    if (pollTimerRef.current) {
-      clearTimeout(pollTimerRef.current)
-    }
-
-    pollTimerRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/recipes/${recipe.id}/generate-image`)
-        if (!res.ok) {
-          throw new Error('Failed to fetch image generation status')
-        }
-        const data = await res.json()
-        const status = applyImageStatus({
-          status: data.status,
-          imageUrl: data.imageUrl,
-          error: data.error,
-        })
-
-        if (status === 'PENDING') {
-          startPollingImage()
-        }
-      } catch (error) {
-        console.error('Image polling error', error)
-        setImageStatus('FAILED')
-        setImageError(tCommon('imageGenerationFailed'))
-      }
-    }, 5000)
-  }, [applyImageStatus, recipe.id, tCommon])
-
-  useEffect(() => {
-    generationStartedRef.current = false
-  }, [recipe.id])
-
-  useEffect(() => {
-    if (imageUrl) return
-    if (imagesDisabled) return
-    if (imageStatus === 'PENDING') {
-      startPollingImage()
-    }
-  }, [imageStatus, imageUrl, imagesDisabled, startPollingImage])
-
-  useEffect(() => {
-    if (imageUrl) return
-    if (imagesDisabled) return
-    if (imageStatus !== 'NONE') return
-    if (generationStartedRef.current) return
-
-    generationStartedRef.current = true
-
-    const triggerImageGeneration = async () => {
-      try {
-        const res = await fetch(`/api/recipes/${recipe.id}/generate-image`, {
-          method: 'POST',
-        })
-        if (!res.ok) {
-          throw new Error('Failed to start image generation')
-        }
-
-        const data = await res.json()
-        applyImageStatus({
-          status: data.status,
-          imageUrl: data.imageUrl,
-          error: data.error,
-        })
-      } catch (error) {
-        console.error('Image generation start error', error)
-        setImageStatus('FAILED')
-        setImageError(tCommon('imageGenerationFailed'))
-      }
-    }
-
-    void triggerImageGeneration()
-  }, [applyImageStatus, imageStatus, imageUrl, imagesDisabled, recipe.id, tCommon])
-
-  useEffect(() => {
-    return () => {
-      if (pollTimerRef.current) {
-        clearTimeout(pollTimerRef.current)
-      }
-    }
-  }, [])
 
   useEffect(() => {
     const captureKey = `${locale}:${recipe.id}:${imageUrl ?? ''}`
@@ -193,7 +80,6 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   }, [imageUrl, locale, recipe])
 
   const adjustedServings = recipe.baseServings * servingMultiplier
-  const imageErrorMessage = imageError ?? tCommon('imageGenerationFailed')
 
   const adjustAmount = (amount?: number | null, unit?: string | null) => {
     if (amount == null) {
@@ -362,21 +248,12 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
                   </div>
                 }
               />
-            ) : imageStatus === 'PENDING' && !imagesDisabled ? (
-              <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">
-                <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
-                <span>{tCommon('imageGenerating')}</span>
-              </div>
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-gray-500">
                 {tCommon('imagePlaceholder')}
               </div>
             )}
           </div>
-
-          {imageStatus === 'FAILED' && (
-            <p className="text-sm text-red-600">{imageErrorMessage}</p>
-          )}
 
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-4">

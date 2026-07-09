@@ -320,7 +320,6 @@
     "closeAria": "閉じる",
     "imageAlt": "{name}の写真",
     "imagePlaceholder": "写真は準備中です",
-    "generateButton": "画像を生成する",
     "generating": "画像を生成しています...",
     "generateFailed": "画像の生成に失敗しました。",
     "helper": "店員さんに聞くときは下記の名前が伝わりやすいです。画像とあわせて見せるとスムーズです。",

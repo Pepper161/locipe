@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse, after } from 'next/server'
+import { revalidatePath, revalidateTag } from 'next/cache'
 
 import { generateRecipeImage } from '@/lib/ai/generateRecipeImage'
+import {
+  authenticateImageGenerationRequest,
+  logImageGenerationEvent,
+} from '@/lib/image-generation-guard'
 import { areImagesDisabled } from '@/lib/image-delivery'
 import { prisma } from '@/lib/prisma'
 
@@ -15,7 +20,32 @@ const IMAGE_STATUS_NONE = 'NONE' as const
 const IMAGE_STATUS_FAILED = 'FAILED' as const
 const IMAGE_STATUS_PENDING = 'PENDING' as const
 
+function revalidateRecipeDetail(recipeId: number) {
+  revalidateTag('recipe-detail', 'max')
+  revalidatePath(`/en/recipes/${recipeId}`)
+  revalidatePath(`/ja/recipes/${recipeId}`)
+}
+
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now()
+  const auth = authenticateImageGenerationRequest(request)
+  if (!auth.ok) {
+    logImageGenerationEvent({
+      route: request.nextUrl.pathname,
+      method: request.method,
+      recipeId: null,
+      userId: null,
+      imageStatus: null,
+      action: 'unauthorized',
+      durationMs: Date.now() - startedAt,
+      result: auth.result,
+    })
+    return NextResponse.json(
+      { error: 'Authentication is required to prefetch recipe images' },
+      { status: auth.status }
+    )
+  }
+
   try {
     if (areImagesDisabled()) {
       return NextResponse.json({ scheduled: [], skipped: [], disabled: true })
@@ -45,11 +75,14 @@ export async function POST(request: NextRequest) {
           imageStatus: IMAGE_STATUS_PENDING,
           imageError: null,
           imageGeneratedAt: null,
+          imageRequestedAt: new Date(),
+          imageRequestCount: { increment: 1 },
         },
       })
 
       if (updated.count === 1) {
         scheduled.push(recipeId)
+        revalidateRecipeDetail(recipeId)
       } else {
         skipped.push(recipeId)
       }
@@ -59,11 +92,36 @@ export async function POST(request: NextRequest) {
       after(async () => {
         for (const recipeId of scheduled) {
           try {
-            await generateRecipeImage({ recipeId, forcePending: true })
+            const updated = await generateRecipeImage({ recipeId, forcePending: true })
+            revalidateRecipeDetail(recipeId)
+            logImageGenerationEvent({
+              route: request.nextUrl.pathname,
+              method: request.method,
+              recipeId,
+              userId: auth.userId,
+              imageStatus: updated?.imageStatus ?? 'FAILED',
+              action:
+                updated?.imageStatus === 'READY'
+                  ? 'generation_completed'
+                  : 'generation_failed',
+              durationMs: Date.now() - startedAt,
+              result: updated?.imageUrl ? 'ok' : 'failed',
+            })
           } catch (error) {
             console.error('[prefetch-images] generation failed', {
               recipeId,
               error,
+            })
+            revalidateRecipeDetail(recipeId)
+            logImageGenerationEvent({
+              route: request.nextUrl.pathname,
+              method: request.method,
+              recipeId,
+              userId: auth.userId,
+              imageStatus: 'FAILED',
+              action: 'generation_failed',
+              durationMs: Date.now() - startedAt,
+              result: 'error',
             })
           }
         }

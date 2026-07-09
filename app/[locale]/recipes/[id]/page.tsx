@@ -10,7 +10,7 @@ type RecipePageProps = {
   params: { locale: string; id: string } | Promise<{ locale: string; id: string }>
 }
 
-export const revalidate = 60
+export const revalidate = 3600
 
 const ingredientSelect = {
   id: true,
@@ -65,7 +65,7 @@ const getCachedRecipeDetail = unstable_cache(
     return localizeRecipe(recipe, locale)
   },
   ['recipe-detail'],
-  { revalidate: 60 }
+  { revalidate: 3600, tags: ['recipe-detail'] }
 )
 
 export default async function RecipeDetailPage({ params }: RecipePageProps) {

@@ -3,6 +3,7 @@ import sharp from 'sharp'
 
 import { prisma } from '../prisma'
 import { uploadRecipeImage } from '../storage/blob'
+import { getRecipeImageRateLimitWindowMs } from '../image-generation-guard'
 
 type Params = { recipeId: number | string; forcePending?: boolean }
 
@@ -128,6 +129,7 @@ export async function generateRecipeImage({ recipeId, forcePending }: Params) {
       imageUrl: true,
       imagePrompt: true,
       imageStatus: true,
+      imageRequestedAt: true,
     },
   })
 
@@ -137,6 +139,43 @@ export async function generateRecipeImage({ recipeId, forcePending }: Params) {
   }
   if (recipe.imageStatus === IMAGE_STATUS_PENDING && !forcePending) {
     return recipe
+  }
+
+  if (!forcePending) {
+    const rateLimitThreshold = new Date(
+      Date.now() - getRecipeImageRateLimitWindowMs()
+    )
+    const claimed = await prisma.recipe.updateMany({
+      where: {
+        id,
+        imageUrl: null,
+        imageStatus: { in: ['NONE', IMAGE_STATUS_FAILED] },
+        OR: [
+          { imageRequestedAt: null },
+          { imageRequestedAt: { lt: rateLimitThreshold } },
+        ],
+      },
+      data: {
+        imageStatus: IMAGE_STATUS_PENDING,
+        imageError: null,
+        imageGeneratedAt: null,
+        imageRequestedAt: new Date(),
+        imageRequestCount: { increment: 1 },
+      },
+    })
+
+    if (claimed.count !== 1) {
+      return prisma.recipe.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          imageUrl: true,
+          imageStatus: true,
+          imageError: true,
+          imageGeneratedAt: true,
+        },
+      })
+    }
   }
 
   const apiKey =
@@ -149,14 +188,16 @@ export async function generateRecipeImage({ recipeId, forcePending }: Params) {
 
   const prompt = buildPrompt(recipe.name, recipe.region, recipe.imagePrompt)
 
-  await prisma.recipe.update({
-    where: { id },
-    data: {
-      imageStatus: IMAGE_STATUS_PENDING,
-      imageError: null,
-      imageGeneratedAt: null,
-    },
-  })
+  if (forcePending) {
+    await prisma.recipe.update({
+      where: { id },
+      data: {
+        imageStatus: IMAGE_STATUS_PENDING,
+        imageError: null,
+        imageGeneratedAt: null,
+      },
+    })
+  }
 
   let result = await tryGenerateWithModel(DEFAULT_IMAGEN_MODEL, prompt, apiKey)
   if (
