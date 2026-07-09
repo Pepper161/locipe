@@ -41,8 +41,7 @@ export function ManagedImage({
   }, [src, targetQuality, targetWidth])
 
   const hasFailed = !!resolvedSrc && failedSrc === resolvedSrc
-  const bypassOptimizer =
-    process.env.NODE_ENV !== 'production' && isRemoteImageUrl(resolvedSrc)
+  const bypassOptimizer = isRemoteImageUrl(resolvedSrc)
 
   if (!resolvedSrc || hasFailed) {
     return <>{fallback}</>

@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 
 import { generateIngredientImage } from '@/lib/ai/generateIngredientImage'
+import {
+  authenticateImageGenerationRequest,
+  logImageGenerationEvent,
+} from '@/lib/image-generation-guard'
 import { areImagesDisabled } from '@/lib/image-delivery'
 import { prisma } from '@/lib/prisma'
 import { resolveRequestLocale } from '@/lib/request-locale'
@@ -52,6 +56,25 @@ export async function GET(
   request: NextRequest,
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
+  const startedAt = Date.now()
+  const auth = authenticateImageGenerationRequest(request)
+  if (!auth.ok) {
+    logImageGenerationEvent({
+      route: request.nextUrl.pathname,
+      method: request.method,
+      recipeId: null,
+      userId: null,
+      imageStatus: null,
+      action: 'unauthorized',
+      durationMs: Date.now() - startedAt,
+      result: auth.result,
+    })
+    return NextResponse.json(
+      buildErrorPayload('UNAUTHORIZED', 'Authentication is required'),
+      { status: auth.status }
+    )
+  }
+
   if (areImagesDisabled()) {
     return NextResponse.json({
       ok: true,
@@ -88,6 +111,25 @@ export async function POST(
   request: NextRequest,
   { params }: { params: RouteParams | Promise<RouteParams> }
 ) {
+  const startedAt = Date.now()
+  const auth = authenticateImageGenerationRequest(request)
+  if (!auth.ok) {
+    logImageGenerationEvent({
+      route: request.nextUrl.pathname,
+      method: request.method,
+      recipeId: null,
+      userId: null,
+      imageStatus: null,
+      action: 'unauthorized',
+      durationMs: Date.now() - startedAt,
+      result: auth.result,
+    })
+    return NextResponse.json(
+      buildErrorPayload('UNAUTHORIZED', 'Authentication is required'),
+      { status: auth.status }
+    )
+  }
+
   if (areImagesDisabled()) {
     const locale = await resolveRequestLocale(request)
     return NextResponse.json(

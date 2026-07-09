@@ -57,6 +57,8 @@ model Recipe {
   imageStatus        ImageStatus   @default(NONE)
   imageError         String?
   imageGeneratedAt   DateTime?
+  imageRequestedAt   DateTime?
+  imageRequestCount  Int           @default(0)
   generationIngredientId Int?
   generationIngredient   Ingredient? @relation("GenerationIngredient", fields: [generationIngredientId], references: [id])
   generationRequestId Int?
@@ -72,6 +74,7 @@ model Recipe {
 
   @@index([generationRequestId])
   @@index([generationIngredientId])
+  @@index([imageStatus, imageRequestedAt])
   @@unique([generationIngredientId, normalizedTitle])
 }
 
@@ -176,5 +179,4 @@ model GenerationRequestIngredient {
   @@id([requestId, ingredientId])
   @@index([ingredientId])
 }
-
 

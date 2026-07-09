@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Copy, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Badge } from '@/components/ui/badge'
@@ -49,39 +48,9 @@ function IngredientDetailDialogBody({
   onClose: () => void
 }) {
   const t = useTranslations('ingredientDialog')
-  const [imageUrl, setImageUrl] = useState<string | null>(
-    ingredient.imageUrl ?? null
-  )
-  const [imageStatus, setImageStatus] = useState<string>(
-    ingredient.imageStatus ?? 'NONE'
-  )
-  const [imageError, setImageError] = useState<string | null>(
-    ingredient.imageError ?? null
-  )
+  const imageUrl = ingredient.imageUrl ?? null
   const aliasList = (ingredient.aliases ?? []).filter(Boolean)
   const imagesDisabled = areImagesDisabled()
-
-  useEffect(() => {
-    if (!ingredient || imageStatus !== 'PENDING' || imagesDisabled) return
-    const interval = setInterval(async () => {
-      try {
-        const response = await fetch(`/api/ingredients/${ingredient.id}/generate-image`)
-        const payload = await response.json()
-        if (!response.ok) {
-          setImageError(payload?.error?.message ?? t('generateFailed'))
-          setImageStatus('FAILED')
-          return
-        }
-        setImageUrl(payload.imageUrl ?? null)
-        setImageStatus(payload.imageStatus ?? 'NONE')
-        setImageError(payload.imageError ?? null)
-      } catch {
-        setImageError(t('generateFailed'))
-        setImageStatus('FAILED')
-      }
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [imagesDisabled, ingredient, imageStatus, t])
 
   const handleCopy = async () => {
     try {
@@ -90,29 +59,6 @@ function IngredientDetailDialogBody({
       )
     } catch {
       console.error('Failed to copy ingredient names')
-    }
-  }
-
-  const handleGenerateImage = async () => {
-    if (!ingredient || imagesDisabled) return
-    try {
-      setImageStatus('PENDING')
-      setImageError(null)
-      const response = await fetch(`/api/ingredients/${ingredient.id}/generate-image`, {
-        method: 'POST',
-      })
-      const payload = await response.json()
-      if (!response.ok) {
-        setImageStatus('FAILED')
-        setImageError(payload?.error?.message ?? t('generateFailed'))
-        return
-      }
-      setImageUrl(payload.imageUrl ?? null)
-      setImageStatus(payload.imageStatus ?? 'NONE')
-      setImageError(payload.imageError ?? null)
-    } catch {
-      setImageStatus('FAILED')
-      setImageError(t('generateFailed'))
     }
   }
 
@@ -183,13 +129,6 @@ function IngredientDetailDialogBody({
                 }
               />
             </div>
-          ) : imageStatus === 'PENDING' && !imagesDisabled ? (
-            <div
-              className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
-              style={{ backgroundColor: '#F5EFE6', color: '#999' }}
-            >
-              {t('generating')}
-            </div>
           ) : (
             <div
               className="flex h-52 w-full items-center justify-center rounded-xl text-sm"
@@ -198,19 +137,6 @@ function IngredientDetailDialogBody({
               {t('imagePlaceholder')}
             </div>
           )}
-          {imageStatus === 'FAILED' && imageError && (
-            <p className="text-xs text-red-600">{imageError}</p>
-          )}
-          {!imagesDisabled && !imageUrl && imageStatus !== 'PENDING' && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={handleGenerateImage}
-            >
-              {t('generateButton')}
-            </Button>
-          )}
-
           <div className="space-y-2">
             <p className="text-sm" style={{ color: '#666' }}>
               {t('helper')}

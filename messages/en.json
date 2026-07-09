@@ -320,7 +320,6 @@
     "closeAria": "Close dialog",
     "imageAlt": "Photo of {name}",
     "imagePlaceholder": "Image coming soon",
-    "generateButton": "Generate image",
     "generating": "Generating image...",
     "generateFailed": "Failed to generate image.",
     "helper": "Show these names (and the photo) when asking store staff for help.",
