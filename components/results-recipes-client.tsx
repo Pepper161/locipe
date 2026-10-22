@@ -112,7 +112,10 @@ export function ResultsRecipesClient({
   const [pollState, setPollState] = useState<PollState>(
     shouldPoll ? 'pending' : 'idle'
   )
-  const [initialFetchDone, setInitialFetchDone] = useState(false)
+  // Nothing to fetch without a generation request, so start as done.
+  const [initialFetchDone, setInitialFetchDone] = useState(
+    () => !generationRequestId
+  )
   const recipesRef = useRef(recipes)
   const lastFetchedLengthRef = useRef<number>(initialRecipes.length)
   const previousRecipesLengthRef = useRef<number>(initialRecipes.length)
@@ -130,7 +133,6 @@ export function ResultsRecipesClient({
     (...args: unknown[]) => {
       if (!isDev) return
       if (typeof window === 'undefined') return
-      // eslint-disable-next-line no-console
       console.log('[results-recipes]', ...args)
     },
     []
@@ -246,13 +248,6 @@ export function ResultsRecipesClient({
       hasConsumedPendingRef.current = true
     }
   }, [generationPending])
-
-  useEffect(() => {
-    if (generationRequestId) return
-    setInitialFetchDone(true)
-    setManualGenerating(false)
-  }, [generationRequestId])
-
 
   useEffect(() => {
     const nextId = generationRequestId ?? null

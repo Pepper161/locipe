@@ -85,39 +85,45 @@ export function RecipeDetailClient({ recipe }: RecipeDetailClientProps) {
   )
 
   const startPollingImage = useCallback(() => {
-    if (pollAttemptsRef.current >= 10) {
-      setImageStatus('FAILED')
-      setImageError(tCommon('imageGenerationTimeout'))
-      return
-    }
-
-    pollAttemptsRef.current += 1
-    if (pollTimerRef.current) {
-      clearTimeout(pollTimerRef.current)
-    }
-
-    pollTimerRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/recipes/${recipe.id}/generate-image`)
-        if (!res.ok) {
-          throw new Error('Failed to fetch image generation status')
-        }
-        const data = await res.json()
-        const status = applyImageStatus({
-          status: data.status,
-          imageUrl: data.imageUrl,
-          error: data.error,
-        })
-
-        if (status === 'PENDING') {
-          startPollingImage()
-        }
-      } catch (error) {
-        console.error('Image polling error', error)
+    // Recurse through a local function so the callback doesn't read itself
+    // before its declaration completes.
+    const poll = () => {
+      if (pollAttemptsRef.current >= 10) {
         setImageStatus('FAILED')
-        setImageError(tCommon('imageGenerationFailed'))
+        setImageError(tCommon('imageGenerationTimeout'))
+        return
       }
-    }, 3000)
+
+      pollAttemptsRef.current += 1
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current)
+      }
+
+      pollTimerRef.current = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/recipes/${recipe.id}/generate-image`)
+          if (!res.ok) {
+            throw new Error('Failed to fetch image generation status')
+          }
+          const data = await res.json()
+          const status = applyImageStatus({
+            status: data.status,
+            imageUrl: data.imageUrl,
+            error: data.error,
+          })
+
+          if (status === 'PENDING') {
+            poll()
+          }
+        } catch (error) {
+          console.error('Image polling error', error)
+          setImageStatus('FAILED')
+          setImageError(tCommon('imageGenerationFailed'))
+        }
+      }, 3000)
+    }
+
+    poll()
   }, [applyImageStatus, recipe.id, tCommon])
 
   const triggerImageGeneration = useCallback(() => {

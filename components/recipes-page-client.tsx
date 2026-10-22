@@ -136,18 +136,21 @@ export function RecipesPageClient({
     return `/recipes?${params.toString()}`
   }
 
-  useEffect(() => {
+  // Sync local state with the URL query during render instead of in an effect.
+  const [prevIngredient, setPrevIngredient] = useState(ingredient)
+  if (ingredient !== prevIngredient) {
+    setPrevIngredient(ingredient)
     setSearchTerm(ingredient)
-  }, [ingredient])
-
-  useEffect(() => {
     if (!ingredient) {
       setRecipes([])
       setIsLoading(false)
       setSearchTotalCount(0)
       setSearchHasMore(false)
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!ingredient) return
 
     let cancelled = false
 

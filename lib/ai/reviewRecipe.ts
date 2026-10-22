@@ -112,7 +112,7 @@ Instructions:
 ${recipe.steps.map((step) => `${step.order}. ${step.text}`).join('\n')}
 
 Safety Notes:
-${recipe.safetyNotes.map((note, i) => `- ${note}`).join('\n')}
+${recipe.safetyNotes.map((note) => `- ${note}`).join('\n')}
 
 Tags: ${recipe.tags.join(', ')}
 

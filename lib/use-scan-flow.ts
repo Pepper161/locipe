@@ -89,8 +89,6 @@ export function useScanFlow() {
         clearInterval(progressIntervalRef.current)
         progressIntervalRef.current = null
       }
-      setUploadProgress(0)
-      setTargetProgress(0)
       currentProgressRef.current = 0
     }
 
@@ -102,10 +100,7 @@ export function useScanFlow() {
   }, [isLoading, targetProgress])
 
   useEffect(() => {
-    if (!isWaitingForIdentifyResponse) {
-      setShowIdentifyDelayHint(false)
-      return
-    }
+    if (!isWaitingForIdentifyResponse) return
 
     const timeoutId = window.setTimeout(() => {
       setShowIdentifyDelayHint(true)
@@ -403,7 +398,8 @@ export function useScanFlow() {
     isWaitingForIdentifyResponse,
     location,
     locationLabel,
-    showIdentifyDelayHint,
-    uploadProgress,
+    // Derived so the values reset as soon as the flow ends, without an effect.
+    showIdentifyDelayHint: isWaitingForIdentifyResponse && showIdentifyDelayHint,
+    uploadProgress: isLoading ? uploadProgress : 0,
   }
 }
