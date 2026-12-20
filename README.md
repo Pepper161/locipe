@@ -1,4 +1,7 @@
 # Locipe (Local + Recipe)
+
+実装・設計・運用資料は[実装と運用の参照先](docs/implementation-reference.md)から開く。
+
 ## Environment Variables (Required)
 - `DATABASE_URL` (Prisma schema connection string)
 - `GOOGLE_GEMINI_API_KEY` (ingredient identification + draft generation)
